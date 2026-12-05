@@ -1,0 +1,119 @@
+import { Routes } from '@angular/router';
+import { authGuard, roleGuard } from './core/guards/auth.guard';
+
+export const routes: Routes = [
+  {
+    path: '',
+    loadComponent: () => import('./features/home/home.component').then((module) => module.HomeComponent),
+    title: 'TradeTrust | Credit, made clearer'
+  },
+  {
+    path: 'login',
+    loadComponent: () => import('./features/auth/auth.component').then((module) => module.AuthComponent),
+    data: { mode: 'login' },
+    title: 'Sign in | TradeTrust'
+  },
+  {
+    path: 'signup',
+    loadComponent: () => import('./features/auth/auth.component').then((module) => module.AuthComponent),
+    data: { mode: 'signup' },
+    title: 'Create account | TradeTrust'
+  },
+  {
+    path: 'products',
+    loadComponent: () => import('./features/shop/products.component').then((module) => module.ProductsComponent),
+    title: 'Shop | TradeTrust'
+  },
+  {
+    path: 'cart',
+    loadComponent: () => import('./features/shop/cart.component').then((module) => module.CartComponent),
+    title: 'Your cart | TradeTrust'
+  },
+  {
+    path: 'checkout',
+    loadComponent: () => import('./features/shop/checkout.component').then((module) => module.CheckoutComponent),
+    canActivate: [authGuard, roleGuard],
+    data: { roles: ['customer'] },
+    title: 'Checkout | TradeTrust'
+  },
+  {
+    path: 'order-success/:id',
+    loadComponent: () => import('./features/shop/order-success.component').then((module) => module.OrderSuccessComponent),
+    canActivate: [authGuard],
+    title: 'Order confirmed | TradeTrust'
+  },
+  {
+    path: 'workspace',
+    loadComponent: () =>
+      import('./layout/workspace-shell.component').then((module) => module.WorkspaceShellComponent),
+    canActivate: [authGuard],
+    children: [
+      { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
+      {
+        path: 'dashboard',
+        loadComponent: () =>
+          import('./features/customer/customer-dashboard.component').then((module) => module.CustomerDashboardComponent),
+        canActivate: [roleGuard],
+        data: { roles: ['customer'] },
+        title: 'Overview | TradeTrust'
+      },
+      {
+        path: 'profile',
+        loadComponent: () =>
+          import('./features/customer/credit-profile.component').then((module) => module.CreditProfileComponent),
+        canActivate: [roleGuard],
+        data: { roles: ['customer'] },
+        title: 'Credit profile | TradeTrust'
+      },
+      {
+        path: 'orders',
+        loadComponent: () =>
+          import('./features/customer/orders.component').then((module) => module.OrdersComponent),
+        canActivate: [roleGuard],
+        data: { roles: ['customer'] },
+        title: 'Orders | TradeTrust'
+      },
+      {
+        path: 'notifications',
+        loadComponent: () =>
+          import('./features/customer/notifications.component').then((module) => module.NotificationsComponent),
+        canActivate: [roleGuard],
+        data: { roles: ['customer'] },
+        title: 'Notifications | TradeTrust'
+      },
+      {
+        path: 'boosters',
+        loadComponent: () =>
+          import('./features/customer/boosters.component').then((module) => module.BoostersComponent),
+        canActivate: [roleGuard],
+        data: { roles: ['customer'] },
+        title: 'Score boosters | TradeTrust'
+      },
+      {
+        path: 'installments',
+        loadComponent: () =>
+          import('./features/customer/installments.component').then((module) => module.InstallmentsComponent),
+        canActivate: [roleGuard],
+        data: { roles: ['customer'] },
+        title: 'Installments | TradeTrust'
+      },
+      {
+        path: 'merchant',
+        loadComponent: () =>
+          import('./features/merchant/merchant-dashboard.component').then((module) => module.MerchantDashboardComponent),
+        canActivate: [roleGuard],
+        data: { roles: ['merchant'] },
+        title: 'Merchant intelligence | TradeTrust'
+      },
+      {
+        path: 'admin',
+        loadComponent: () =>
+          import('./features/admin/admin-dashboard.component').then((module) => module.AdminDashboardComponent),
+        canActivate: [roleGuard],
+        data: { roles: ['admin'] },
+        title: 'Administration | TradeTrust'
+      }
+    ]
+  },
+  { path: '**', redirectTo: '' }
+];
