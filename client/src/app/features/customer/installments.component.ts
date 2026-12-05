@@ -21,13 +21,13 @@ import { errorMessage } from '../../core/utils/error-message';
           <div class="installment-schedule" *ngIf="schedule(plan).length; else scheduleUnavailable">
             <div class="installment-row" *ngFor="let payment of schedule(plan); let index = index" [class.paid]="isPaid(payment)">
               <span class="payment-index">{{ (index + 1).toString().padStart(2, '0') }}</span><div><b>{{ paymentLabel(payment, index) }}</b><small>{{ payment.dueDate | date:'MMM d, y' }}</small></div><strong>{{ payment.amount | currency:'INR':'symbol':'1.0-0' }}</strong><span class="payment-status">{{ payment.status || 'scheduled' }}</span>
-              <button *ngIf="!isPaid(payment) && plan.status !== 'paid' && plan.status !== 'completed'" class="button button-outline pay-installment" type="button" [disabled]="paying === plan._id + ':' + index" (click)="pay(plan, index)">{{ paying === plan._id + ':' + index ? 'Processing…' : 'Pay now' }} ↗</button>
+              <button *ngIf="!isPaid(payment) && plan.status !== 'paid' && plan.status !== 'completed'" class="button button-outline pay-installment" type="button" [disabled]="paying === plan._id + ':' + index" (click)="pay(plan, index)">{{ paying === plan._id + ':' + index ? 'Processing…' : 'Pay now' }} <svg class="icon" aria-hidden="true"><use href="#icon-arrow-up-right" /></svg></button>
             </div>
           </div>
           <ng-template #scheduleUnavailable><p class="schedule-empty">The backend did not include a payment schedule for this plan.</p></ng-template>
         </article>
       </section>
-      <div *ngIf="!loading && !error && !plans.length" class="empty-state"><span class="empty-mark">◷</span><h2>No installment plans to manage.</h2><p>If an order includes a plan, its schedule and payment status will appear here.</p><a class="button button-outline" routerLink="/workspace/orders">Review orders <span>↗</span></a></div>
+      <div *ngIf="!loading && !error && !plans.length" class="empty-state"><span class="empty-mark"><svg class="icon" aria-hidden="true"><use href="#icon-clock" /></svg></span><h2>No installment plans to manage.</h2><p>If an order includes a plan, its schedule and payment status will appear here.</p><a class="button button-outline" routerLink="/workspace/orders">Review orders <svg class="icon" aria-hidden="true"><use href="#icon-arrow-up-right" /></svg></a></div>
       <p *ngIf="actionError" class="form-error" role="alert">{{ actionError }}</p>
     </div>
   `

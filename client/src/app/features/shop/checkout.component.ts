@@ -1,7 +1,7 @@
 import { CommonModule, CurrencyPipe } from '@angular/common';
 import { Component, inject } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   InstallmentPreview,
   PaymentOption,
@@ -37,10 +37,10 @@ import { errorMessage } from '../../core/utils/error-message';
                 <select formControlName="installmentCount" (change)="resetEligibility()"><option [ngValue]="3">3 payments</option><option [ngValue]="4">4 payments</option><option [ngValue]="6">6 payments</option><option [ngValue]="12">12 payments</option></select>
               </label>
               <button class="button button-outline check-eligibility" type="button" (click)="checkEligibility()" [disabled]="checkingEligibility">
-                {{ checkingEligibility ? 'Checking your profile…' : 'Check my eligibility' }} <span>↗</span>
+                {{ checkingEligibility ? 'Checking your profile…' : 'Check my eligibility' }} <svg class="icon" aria-hidden="true"><use href="#icon-arrow-up-right" /></svg>
               </button>
               <div *ngIf="eligibility" class="eligibility-result" [class.approved]="eligibility.approved" [class.declined]="!eligibility.approved" role="status">
-                <span class="eligibility-symbol">{{ eligibility.approved ? '✓' : '!' }}</span>
+                <span class="eligibility-symbol"><svg class="icon" aria-hidden="true"><use [attr.href]="eligibility.approved ? '#icon-check' : '#icon-x'" /></svg></span>
                 <div><b>{{ eligibility.approved ? 'This option is available' : 'This option is not currently available' }}</b><p>{{ eligibilityMessage(eligibility.plan) }}</p>
                   <ul *ngIf="eligibility.reasons?.length"><li *ngFor="let reason of eligibility.reasons">{{ reasonText(reason) }}</li></ul>
                 </div>
@@ -52,20 +52,21 @@ import { errorMessage } from '../../core/utils/error-message';
               <div class="checkout-total"><span>Total</span><strong>{{ cart.subtotal() | currency:'INR':'symbol':'1.0-0' }}</strong></div>
               <p *ngIf="submitError" class="form-error" role="alert">{{ submitError }}</p>
               <button class="button button-green full-width place-order" type="submit" [disabled]="submitting || !eligibility?.approved">
-                {{ submitting ? 'Placing your order…' : 'Place order securely' }} <span>↗</span>
+                {{ submitting ? 'Placing your order…' : 'Place order securely' }} <svg class="icon" aria-hidden="true"><use href="#icon-arrow-up-right" /></svg>
               </button>
               <p class="checkout-terms">Your order is processed by the TradeTrust service and recorded in your customer profile.</p>
             </div></section>
           </form>
-          <aside class="checkout-aside"><p class="eyebrow">YOUR TRUST PROFILE</p><span class="aside-mark">◒</span><h3>Good decisions, made visible.</h3><p>Your payment choice is reviewed using the current score and eligibility rules from your TradeTrust profile.</p><a routerLink="/workspace/profile">Review your profile ↗</a></aside>
+          <aside class="checkout-aside"><p class="eyebrow">YOUR TRUST PROFILE</p><span class="aside-mark"><svg class="icon" aria-hidden="true"><use href="#icon-gauge" /></svg></span><h3>Good decisions, made visible.</h3><p>Your payment choice is reviewed using the current score and eligibility rules from your TradeTrust profile.</p><a routerLink="/workspace/profile">Review your profile <svg class="icon" aria-hidden="true"><use href="#icon-arrow-up-right" /></svg></a></aside>
         </div>
-        <ng-template #emptyCheckout><section class="empty-state"><h2>There’s nothing to check out yet.</h2><p>Choose an item first, then your available payment options will appear here.</p><a class="button button-green" routerLink="/products">Browse the marketplace <span>↗</span></a></section></ng-template>
+        <ng-template #emptyCheckout><section class="empty-state"><h2>There’s nothing to check out yet.</h2><p>Choose an item first, then your available payment options will appear here.</p><a class="button button-green" routerLink="/products">Browse the marketplace <svg class="icon" aria-hidden="true"><use href="#icon-arrow-up-right" /></svg></a></section></ng-template>
       </main>
     </div>
   `
 })
 export class CheckoutComponent {
   private readonly formBuilder = inject(FormBuilder);
+  private readonly route = inject(ActivatedRoute);
   readonly form = this.formBuilder.nonNullable.group({
     paymentOption: ['pay_now' as PaymentOption, Validators.required],
     payLaterDays: [30],
@@ -82,7 +83,11 @@ export class CheckoutComponent {
     readonly cart: CartService,
     private readonly orders: OrderService,
     private readonly router: Router
-  ) {}
+  ) {
+    if (this.route.snapshot.queryParamMap.get('paymentOption') === 'pay_later') {
+      this.form.controls.paymentOption.setValue('pay_later');
+    }
+  }
 
   resetEligibility(): void {
     this.eligibility = null;

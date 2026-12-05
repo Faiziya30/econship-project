@@ -14,7 +14,7 @@ import { errorMessage } from '../../core/utils/error-message';
   imports: [CommonModule, CurrencyPipe, DatePipe, FormsModule, RouterLink],
   template: `
     <div class="page-view">
-      <div class="page-heading"><div><p class="eyebrow">YOUR TRADETRUST ACTIVITY</p><h1>Every order, <em>in view.</em></h1><p>Review purchases and follow a return request through your account.</p></div><a class="button button-outline" routerLink="/products">Shop the marketplace <span>↗</span></a></div>
+      <div class="page-heading"><div><p class="eyebrow">YOUR TRADETRUST ACTIVITY</p><h1>Every order, <em>in view.</em></h1><p>Review purchases and follow a return request through your account.</p></div><a class="button button-outline" routerLink="/products">Shop the marketplace <svg class="icon" aria-hidden="true"><use href="#icon-arrow-up-right" /></svg></a></div>
       <div *ngIf="loading" class="loading-state"><span class="spinner"></span><p>Loading your order history…</p></div>
       <div *ngIf="error" class="error-panel" role="alert"><b>Orders are unavailable.</b><p>{{ error }}</p><button class="button button-outline" (click)="load()">Try again</button></div>
       <section *ngIf="!loading && !error && orders.length" class="order-history">
@@ -34,7 +34,7 @@ import { errorMessage } from '../../core/utils/error-message';
           </div>
         </article>
       </section>
-      <div *ngIf="!loading && !error && !orders.length" class="empty-state"><span class="empty-mark">▤</span><h2>Your story starts with your first order.</h2><p>Explore the marketplace and see which payment options your profile supports.</p><a class="button button-green" routerLink="/products">Explore products <span>↗</span></a></div>
+      <div *ngIf="!loading && !error && !orders.length" class="empty-state"><span class="empty-mark"><svg class="icon" aria-hidden="true"><use href="#icon-receipt" /></svg></span><h2>Your story starts with your first order.</h2><p>Explore the marketplace and see which payment options your profile supports.</p><a class="button button-green" routerLink="/products">Explore products <svg class="icon" aria-hidden="true"><use href="#icon-arrow-up-right" /></svg></a></div>
     </div>
   `
 })

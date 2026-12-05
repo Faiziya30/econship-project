@@ -31,7 +31,7 @@ import { errorMessage } from '../../core/utils/error-message';
         <section class="merchant-actions-panel surface-panel">
           <div class="panel-heading"><div><p class="eyebrow">MERCHANT POLICY</p><h2>Pay-later threshold</h2></div></div>
           <p>Update the score threshold for your merchant account using the role-protected merchant endpoint.</p>
-          <div class="threshold-control"><label class="field-label">Minimum score <input type="number" min="0" max="100" placeholder="0–100" [(ngModel)]="threshold" /></label><button class="button button-dark" type="button" [disabled]="savingThreshold" (click)="saveThreshold()">{{ savingThreshold ? 'Saving…' : 'Save threshold' }} <span>↗</span></button></div>
+          <div class="threshold-control"><label class="field-label">Minimum score <input type="number" min="0" max="100" placeholder="0–100" [(ngModel)]="threshold" /></label><button class="button button-dark" type="button" [disabled]="savingThreshold" (click)="saveThreshold()">{{ savingThreshold ? 'Saving…' : 'Save threshold' }} <svg class="icon" aria-hidden="true"><use href="#icon-arrow-up-right" /></svg></button></div>
           <p *ngIf="thresholdMessage" class="success-message" role="status">{{ thresholdMessage }}</p>
           <p *ngIf="actionError" class="form-error" role="alert">{{ actionError }}</p>
         </section>
@@ -41,7 +41,7 @@ import { errorMessage } from '../../core/utils/error-message';
               <div *ngFor="let customer of customers" class="merchant-customer-row">
                 <span class="customer-initial">{{ initials(customer) }}</span><div class="merchant-customer-info"><b>{{ customer.name || 'TradeTrust customer' }}</b><small>{{ customer.email || customer.lastLevel || 'Profile available' }}</small></div>
                 <span class="customer-score" [class]="riskClass(customer.lastScore)">{{ customer.lastScore ?? '—' }}</span>
-                <button class="text-link" type="button" (click)="inspectCustomer(customer)">Details ↗</button>
+                <button class="text-link" type="button" (click)="inspectCustomer(customer)">Details <svg class="icon" aria-hidden="true"><use href="#icon-arrow-up-right" /></svg></button>
                 <div class="customer-action-buttons">
                   <button type="button" title="Approve customer" (click)="customerAction(customer, 'approve')">Approve</button>
                   <button type="button" title="Require deposit" (click)="customerAction(customer, 'require_deposit')">Deposit</button>
@@ -51,12 +51,12 @@ import { errorMessage } from '../../core/utils/error-message';
             </div><ng-template #noCustomers><div class="inline-empty"><p>No merchant customer profiles were returned.</p></div></ng-template>
           </article>
           <article class="surface-panel merchant-detail-panel" *ngIf="selectedCustomer">
-            <div class="panel-heading"><div><p class="eyebrow">CUSTOMER DETAIL</p><h2>{{ selectedCustomer.customer.name || selectedCustomer.customer.email || 'Customer profile' }}</h2></div><button class="close-detail" type="button" (click)="selectedCustomer = null">×</button></div>
+            <div class="panel-heading"><div><p class="eyebrow">CUSTOMER DETAIL</p><h2>{{ selectedCustomer.customer.name || selectedCustomer.customer.email || 'Customer profile' }}</h2></div><button class="close-detail" type="button" aria-label="Close customer details" (click)="selectedCustomer = null"><svg class="icon" aria-hidden="true"><use href="#icon-x" /></svg></button></div>
             <p *ngIf="detailError" class="form-error" role="alert">{{ detailError }}</p>
             <div class="detail-stats"><span>ORDERS <b>{{ selectedCustomer.orders.length }}</b></span><span>SCORE RECORDS <b>{{ selectedCustomer.scores.length }}</b></span><span>PLANS <b>{{ selectedCustomer.plans.length }}</b></span></div>
             <div *ngFor="let order of selectedCustomer.orders | slice:0:5" class="detail-order"><span>{{ order.items?.[0]?.name || 'Order' }}</span><b>{{ order.amount | currency:'INR':'symbol':'1.0-0' }}</b><small>{{ order.status || 'received' }}</small><span class="detail-order-actions"><button type="button" [disabled]="resolvingId === order._id" (click)="updateOrderStatus(order, 'paid')">Paid</button><button type="button" [disabled]="resolvingId === order._id" (click)="updateOrderStatus(order, 'returned')">Returned</button><button type="button" [disabled]="resolvingId === order._id" (click)="updateOrderStatus(order, 'chargeback')">Chargeback</button><button type="button" [disabled]="resolvingId === order._id" (click)="updateOrderStatus(order, 'failed')">Failed</button></span></div>
             <label class="field-label">Message this customer<textarea rows="2" [(ngModel)]="notifyDraft" placeholder="Write an account update"></textarea></label>
-            <button type="button" class="button button-outline" [disabled]="!notifyDraft.trim() || notifying" (click)="notifySelected()">{{ notifying ? 'Sending…' : 'Send account notification' }} <span>↗</span></button>
+            <button type="button" class="button button-outline" [disabled]="!notifyDraft.trim() || notifying" (click)="notifySelected()">{{ notifying ? 'Sending…' : 'Send account notification' }} <svg class="icon" aria-hidden="true"><use href="#icon-arrow-up-right" /></svg></button>
             <p *ngIf="notifyMessage" class="success-message" role="status">{{ notifyMessage }}</p>
           </article>
         </section>

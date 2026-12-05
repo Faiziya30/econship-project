@@ -12,18 +12,18 @@ import { errorMessage } from '../../core/utils/error-message';
   imports: [CommonModule, DatePipe, RouterLink],
   template: `
     <div class="page-view">
-      <div class="page-heading"><div><p class="eyebrow">A CLEAR VIEW OF WHAT’S NEW</p><h1>Your <em>updates.</em></h1><p>Credit, payment, and profile activity in one place.</p></div><a class="button button-outline" routerLink="/workspace/profile">Review my profile <span>↗</span></a></div>
+      <div class="page-heading"><div><p class="eyebrow">A CLEAR VIEW OF WHAT’S NEW</p><h1>Your <em>updates.</em></h1><p>Credit, payment, and profile activity in one place.</p></div><a class="button button-outline" routerLink="/workspace/profile">Review my profile <svg class="icon" aria-hidden="true"><use href="#icon-arrow-up-right" /></svg></a></div>
       <div *ngIf="loading" class="loading-state"><span class="spinner"></span><p>Gathering your updates…</p></div>
       <div *ngIf="error" class="error-panel" role="alert"><b>Updates could not be loaded.</b><p>{{ error }}</p><button class="button button-outline" (click)="load()">Try again</button></div>
       <section *ngIf="!loading && !error && notifications.length" class="notification-list">
         <article *ngFor="let notification of notifications" class="notification-card" [class.unread]="!notification.read">
-          <span class="notification-mark">{{ notification.read ? '✓' : '•' }}</span>
+          <span class="notification-mark"><svg class="icon" aria-hidden="true"><use [attr.href]="notification.read ? '#icon-check' : '#icon-bell'" /></svg></span>
           <div class="notification-copy"><div><b>{{ notification.title || 'TradeTrust update' }}</b><span *ngIf="!notification.read" class="new-tag">NEW</span></div><p>{{ notification.message }}</p><small>{{ notification.createdAt | date:'MMMM d, y · h:mm a' }}</small></div>
           <button *ngIf="!notification.read" class="text-link" type="button" [disabled]="busyId === notification._id" (click)="markRead(notification)">{{ busyId === notification._id ? 'Updating…' : 'Mark as read' }}</button>
           <span *ngIf="notification.read" class="read-label">READ</span>
         </article>
       </section>
-      <div *ngIf="!loading && !error && !notifications.length" class="empty-state"><span class="empty-mark">◌</span><h2>All quiet on your account.</h2><p>Important profile updates will appear here when there’s something to share.</p><a class="button button-outline" routerLink="/workspace/dashboard">Back to overview <span>↗</span></a></div>
+      <div *ngIf="!loading && !error && !notifications.length" class="empty-state"><span class="empty-mark"><svg class="icon" aria-hidden="true"><use href="#icon-bell" /></svg></span><h2>All quiet on your account.</h2><p>Important profile updates will appear here when there’s something to share.</p><a class="button button-outline" routerLink="/workspace/dashboard">Back to overview <svg class="icon" aria-hidden="true"><use href="#icon-arrow-up-right" /></svg></a></div>
       <p *ngIf="actionError" class="form-error" role="alert">{{ actionError }}</p>
     </div>
   `
