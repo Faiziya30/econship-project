@@ -1,7 +1,11 @@
 const mongoose = require("mongoose");
 const Order = require("../models/Order");
 const Product = require("../models/Product");
+const InstallmentPlan = require("../models/InstallmentPlan");
+const PaymentIntent = require("../models/PaymentIntent");
 const { createOrder } = require("../services/orderService");
+const { releaseReservedCredit } = require("../lib/creditLimit");
+const { settleCouponUsage } = require("../lib/couponService");
 
 const handleOrder = async (req, res) => {
   const result = await createOrder({ user: req.user, body: req.body });
@@ -9,11 +13,24 @@ const handleOrder = async (req, res) => {
 };
 
 async function cancelOrder(req, res) {
+  const pendingOrder = await Order.findOne({
+    _id: req.params.id,
+    customerId: req.user.customerId,
+    status: "payment_pending",
+  });
+  if (pendingOrder) {
+    const intent = await PaymentIntent.findOneAndUpdate(
+      { orderGroupId: pendingOrder.parentCheckoutId, customerId: req.user.customerId, status: "requires_payment" },
+      { $set: { status: "failed", failureReason: "Checkout cancelled by customer" } },
+      { new: true }
+    );
+    if (!intent) return res.status(409).json({ message: "Payment is already processing" });
+  }
   const order = await Order.findOneAndUpdate(
     {
       _id: req.params.id,
       customerId: req.user.customerId,
-      status: { $in: ["placed", "awaiting_review", "accepted"] },
+      status: { $in: ["payment_pending", "placed", "awaiting_review", "accepted"] },
     },
     [
       {
@@ -29,7 +46,7 @@ async function cancelOrder(req, res) {
                 status: "cancelled",
                 at: new Date(),
                 by: String(req.user.userId),
-                note: "Cancelled by customer",
+                note: typeof req.body.reason === "string" ? req.body.reason.trim().slice(0, 500) || "Cancelled by customer" : "Cancelled by customer",
               }],
             ],
           },
@@ -57,9 +74,28 @@ async function cancelOrder(req, res) {
       },
     }));
   if (stockUpdates.length) await Product.bulkWrite(stockUpdates);
+  await releaseReservedCredit(order._id);
+  await InstallmentPlan.updateMany(
+    { orderId: order._id, status: { $in: ["pending", "active", "partial"] } },
+    { $set: { status: "cancelled" } }
+  );
+  if (order.parentCheckoutId) await settleCouponUsage(order.parentCheckoutId, false);
 
   return res.json({ success: true, order });
 }
 
+async function getCheckoutGroup(req, res) {
+  const orders = await Order.find({
+    parentCheckoutId: req.params.groupId,
+    customerId: req.user.customerId,
+  })
+    .populate({ path: "merchantId", select: "storeName slug" })
+    .sort({ createdAt: 1 })
+    .lean();
+  if (!orders.length) return res.status(404).json({ success: false, message: "Checkout not found" });
+  return res.json({ success: true, orders });
+}
+
 module.exports = handleOrder;
 module.exports.cancelOrder = cancelOrder;
+module.exports.getCheckoutGroup = getCheckoutGroup;

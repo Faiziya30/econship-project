@@ -9,6 +9,24 @@ export interface MerchantOrderPage {
   pagination: { page: number; limit: number; total: number; pages: number };
 }
 
+export interface MerchantOrderDetail {
+  success: boolean;
+  order: OrderRecord;
+  creditPanel: {
+    customer?: { name?: string; email?: string; creditLimit?: number; availableCredit?: number; paymentSuccessRate?: number; returnRate?: number };
+    score: number;
+    level: string;
+    creditLimit: number;
+    availableCredit: number;
+    onTimePaymentRate: number;
+    returnRate: number;
+    scoreEvents: Array<{ eventType?: string; createdAt?: string; payload?: Record<string, unknown> }>;
+    previousOrders: OrderRecord[];
+    reasons: Array<{ code: string; message: string; severity: string }>;
+    recommendation: string;
+  };
+}
+
 @Injectable({ providedIn: 'root' })
 export class MerchantOrderService {
   private readonly baseUrl = `${environment.apiUrl}/merchant/orders`;
@@ -20,6 +38,10 @@ export class MerchantOrderService {
     if (status) params = params.set('status', status);
     if (query?.trim()) params = params.set('q', query.trim());
     return this.http.get<MerchantOrderPage>(this.baseUrl, { params });
+  }
+
+  detail(orderId: string): Observable<MerchantOrderDetail> {
+    return this.http.get<MerchantOrderDetail>(`${this.baseUrl}/${encodeURIComponent(orderId)}`);
   }
 
   transition(

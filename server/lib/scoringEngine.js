@@ -2,6 +2,7 @@
 const Score = require("../models/Score");
 const Customer = require("../models/Customer");
 const logger = require('../middleware/logger');
+const { synchronizeCreditLimit } = require("./creditLimit");
 
 // safe number parse
 function n(v, fallback = 0) {
@@ -204,7 +205,7 @@ module.exports = {
 
       // update customer quick fields
       try {
-        await Customer.findByIdAndUpdate(customer._id, {
+        const updatedCustomer = await Customer.findByIdAndUpdate(customer._id, {
           $set: {
             lastScore: result.score,
             lastScoreReasons: (result.reasons || []).map(
@@ -220,7 +221,8 @@ module.exports = {
               Math.max(1, orders.length),
             chargebacks: orders.filter((o) => o.status === "chargeback").length,
           },
-        });
+        }, { new: true });
+        if (updatedCustomer) await synchronizeCreditLimit(updatedCustomer, result.score);
       } catch (e) {
         logger.warn({ err: e.message }, 'Could not update customer summary fields');
       }

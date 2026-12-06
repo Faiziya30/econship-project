@@ -3,9 +3,31 @@ const InstallmentPlan = require("../models/InstallmentPlan");
 const Notification = require("../models/Notification");
 const ScoringEvent = require("../models/ScoringEvent");
 const Order = require("../models/Order");
+const PaymentIntent = require("../models/PaymentIntent");
+const { cancelPendingGroup } = require("../controllers/checkout-controller");
+
+async function expirePendingPayments(now = new Date()) {
+  const expired = await PaymentIntent.find({
+    status: "requires_payment",
+    expiresAt: { $lte: now },
+  }).lean();
+  let count = 0;
+  for (const candidate of expired) {
+    const claimed = await PaymentIntent.findOneAndUpdate(
+      { _id: candidate._id, status: "requires_payment", expiresAt: { $lte: now } },
+      { $set: { status: "failed", failureReason: "Payment window expired" } },
+      { new: true }
+    );
+    if (!claimed) continue;
+    await cancelPendingGroup(claimed, claimed.failureReason);
+    count += 1;
+  }
+  return count;
+}
 
 async function runOnce() {
   const now = new Date();
+  await expirePendingPayments(now);
   const soonWindowDays = 3;
   const msInDay = 24 * 60 * 60 * 1000;
 
@@ -24,7 +46,7 @@ async function runOnce() {
           await Notification.create({
             customerId: p.customerId,
             title: "Upcoming installment due",
-            body: `Payment of $${inst.amount} for order ${String(
+            body: `Payment of ₹${inst.amount} for order ${String(
               p.orderId
             ).slice(-6)} is due on ${due.toDateString()}.`,
             type: "reminder",
@@ -48,7 +70,7 @@ async function runOnce() {
             await Notification.create({
               customerId: p.customerId,
               title: "Installment overdue",
-              body: `Your payment of $${inst.amount} for order ${String(
+              body: `Your payment of ₹${inst.amount} for order ${String(
                 p.orderId
               ).slice(-6)} is overdue.`,
               type: "late",
@@ -71,7 +93,7 @@ async function runOnce() {
           }
         }
       }
-    } else if (p.type === "pay_later_30") {
+    } else if (p.type === "pay_later") {
       // single dueDate
       const due = new Date(p.dueDate);
       const diffDays = Math.floor((due.getTime() - now.getTime()) / msInDay);
@@ -80,7 +102,7 @@ async function runOnce() {
         await Notification.create({
           customerId: p.customerId,
           title: "Pay Later due soon",
-          body: `Your Pay-Later amount $${p.totalAmount} for order ${String(
+          body: `Your Pay-Later amount ₹${p.totalAmount} for order ${String(
             p.orderId
           ).slice(-6)} is due on ${due.toDateString()}.`,
           type: "reminder",
@@ -92,12 +114,12 @@ async function runOnce() {
         if (!p.lateNotified) {
           await InstallmentPlan.updateOne(
             { _id: p._id },
-            { $set: { lateNotified: true, status: "overdue" } }
+            { $set: { lateNotified: true } }
           );
           await Notification.create({
             customerId: p.customerId,
             title: "Pay Later overdue",
-            body: `Your Pay-Later amount $${p.totalAmount} for order ${String(
+            body: `Your Pay-Later amount ₹${p.totalAmount} for order ${String(
               p.orderId
             ).slice(-6)} is overdue.`,
             type: "late",
@@ -133,17 +155,24 @@ async function runOnce() {
 }
 
 let interval = null;
+let activeRun = null;
 function start(intervalMs = 1000 * 60 * 30) {
   if (interval) return;
   const logger = require('../middleware/logger');
-  interval = setInterval(() => runOnce().catch((err) => logger.error({ err }, 'reminderScheduler runOnce error')), intervalMs);
+  interval = setInterval(() => {
+    if (activeRun) return;
+    activeRun = runOnce()
+      .catch((err) => logger.error({ err }, 'reminderScheduler runOnce error'))
+      .finally(() => { activeRun = null; });
+  }, intervalMs);
   logger.info('Reminder scheduler started.');
 }
-function stop() {
+async function stop() {
   if (interval) {
     clearInterval(interval);
     interval = null;
   }
+  if (activeRun) await activeRun;
 }
 
-module.exports = { start, stop, runOnce };
+module.exports = { start, stop, runOnce, expirePendingPayments };

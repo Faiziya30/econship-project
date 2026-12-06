@@ -12,7 +12,7 @@ import { errorMessage } from '../../core/utils/error-message';
   imports: [CommonModule, DatePipe, RouterLink],
   template: `
     <div class="page-view">
-      <div class="page-heading"><div><p class="eyebrow">A CLEAR VIEW OF WHAT’S NEW</p><h1>Your <em>updates.</em></h1><p>Credit, payment, and profile activity in one place.</p></div><a class="button button-outline" routerLink="/workspace/profile">Review my profile <svg class="icon" aria-hidden="true"><use href="#icon-arrow-up-right" /></svg></a></div>
+      <div class="page-heading"><div><p class="eyebrow">A CLEAR VIEW OF WHAT’S NEW</p><h1>Your <em>updates.</em></h1><p>Credit, payment, and profile activity in one place.</p></div><button class="button button-outline" type="button" *ngIf="hasUnread" [disabled]="markingAll" (click)="markAllRead()">{{ markingAll ? 'Updating?' : 'Mark all as read' }}</button><a class="button button-outline" routerLink="/workspace/profile">Review my profile <svg class="icon" aria-hidden="true"><use href="#icon-arrow-up-right" /></svg></a></div>
       <div *ngIf="loading" class="loading-state"><span class="spinner"></span><p>Gathering your updates…</p></div>
       <div *ngIf="error" class="error-panel" role="alert"><b>Updates could not be loaded.</b><p>{{ error }}</p><button class="button button-outline" (click)="load()">Try again</button></div>
       <section *ngIf="!loading && !error && notifications.length" class="notification-list">
@@ -34,6 +34,7 @@ export class NotificationsComponent implements OnInit {
   error = '';
   actionError = '';
   busyId: string | null = null;
+  markingAll = false;
 
   constructor(
     private readonly auth: AuthService,
@@ -55,6 +56,19 @@ export class NotificationsComponent implements OnInit {
     this.customers.profile(id).subscribe({
       next: (profile) => { this.notifications = profile.notifications ?? []; this.loading = false; },
       error: (error: unknown) => { this.error = errorMessage(error, 'Could not load notifications.'); this.loading = false; }
+    });
+  }
+
+  get hasUnread(): boolean { return this.notifications.some((notification) => !notification.read); }
+
+  markAllRead(): void {
+    const customerId = this.auth.customerId();
+    if (!customerId) return;
+    this.actionError = '';
+    this.markingAll = true;
+    this.customers.markAllNotificationsRead(customerId).subscribe({
+      next: () => { this.markingAll = false; this.load(); },
+      error: (error: unknown) => { this.markingAll = false; this.actionError = errorMessage(error, 'Could not mark updates as read.'); }
     });
   }
 

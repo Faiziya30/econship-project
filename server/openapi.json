@@ -1,0 +1,338 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "TradeTrust API",
+    "version": "1.0.0",
+    "description": "Credit-aware marketplace, checkout, payment simulation and merchant APIs."
+  },
+  "servers": [
+    {
+      "url": "/api",
+      "description": "TradeTrust API"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "ReasonCode": {
+        "type": "string",
+        "enum": [
+          "SCORE_ABOVE_AUTO",
+          "SCORE_IN_REVIEW_BAND",
+          "SCORE_BELOW_MIN",
+          "DEPOSIT_REQUIRED",
+          "ORDER_EXCEEDS_MERCHANT_LIMIT",
+          "INSUFFICIENT_CREDIT_LIMIT",
+          "MERCHANT_DISABLED_OPTION",
+          "RECENT_LATE_PAYMENT",
+          "HIGH_RETURN_RATE",
+          "MERCHANT_BLOCKED_CUSTOMER"
+        ]
+      },
+      "CreditDecision": {
+        "type": "object",
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "auto_approve",
+              "manual_review",
+              "deposit_required",
+              "decline"
+            ]
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "$ref": "#/components/schemas/ReasonCode"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "severity": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "requiredDeposit": {
+            "type": "number"
+          },
+          "maxEligibleAmount": {
+            "type": "number"
+          }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Service health",
+        "responses": {
+          "200": {
+            "description": "Healthy"
+          },
+          "503": {
+            "description": "MongoDB unavailable"
+          }
+        }
+      }
+    },
+    "/auth/signup": {
+      "post": {
+        "summary": "Create customer or merchant account",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "email",
+                  "password",
+                  "role"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 8
+                  },
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "customer",
+                      "merchant"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Account created"
+          }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "summary": "Authenticate",
+        "responses": {
+          "200": {
+            "description": "JWT issued"
+          }
+        }
+      }
+    },
+    "/checkout/preview": {
+      "post": {
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Preview credit decisions per merchant",
+        "responses": {
+          "200": {
+            "description": "Preview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "merchantDecisions": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/CreditDecision"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/checkout": {
+      "post": {
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Create an idempotent checkout",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Checkout created"
+          }
+        }
+      }
+    },
+    "/payments/intents": {
+      "post": {
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Create a simulated payment intent",
+        "responses": {
+          "201": {
+            "description": "Intent created"
+          }
+        }
+      }
+    },
+    "/payments/{id}/confirm": {
+      "post": {
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "summary": "Confirm a simulated payment",
+        "responses": {
+          "200": {
+            "description": "Payment confirmed or replayed"
+          },
+          "402": {
+            "description": "Simulated card failure"
+          }
+        }
+      }
+    },
+    "/merchant/orders": {
+      "get": {
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Merchant order inbox",
+        "responses": {
+          "200": {
+            "description": "Orders"
+          }
+        }
+      }
+    },
+    "/merchant/policy": {
+      "get": {
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Get merchant credit policy",
+        "responses": {
+          "200": {
+            "description": "Policy"
+          }
+        }
+      },
+      "put": {
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Update merchant credit policy",
+        "responses": {
+          "200": {
+            "description": "Policy updated"
+          }
+        }
+      }
+    }
+  },
+  "/merchant/policy/simulate": {
+    "post": {
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ],
+      "summary": "Replay a proposed policy",
+      "responses": {
+        "200": {
+          "description": "Simulation rates"
+        }
+      }
+    }
+  },
+  "/demo/reset": {
+    "post": {
+      "summary": "Reset demo marketplace",
+      "responses": {
+        "200": {
+          "description": "Marketplace reset"
+        },
+        "404": {
+          "description": "Demo mode disabled"
+        }
+      }
+    }
+  },
+  "/demo/advance-time": {
+    "post": {
+      "summary": "Advance demo due dates and reminders",
+      "responses": {
+        "200": {
+          "description": "Time advanced"
+        }
+      }
+    }
+  },
+  "/demo/switch-persona": {
+    "post": {
+      "summary": "Issue a demo persona token",
+      "responses": {
+        "200": {
+          "description": "Persona token issued"
+        }
+      }
+    }
+  }
+}

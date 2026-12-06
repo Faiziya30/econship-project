@@ -1,0 +1,16 @@
+const express = require("express");
+const router = express.Router();
+const auth = require("../middleware/auth-middleware");
+const asyncHandler = require("../middleware/asyncHandler");
+const features = require("../controllers/marketplaceFeatures-controller");
+router.get("/products/suggestions", asyncHandler(features.suggestions));
+router.get("/searches/trending", asyncHandler(features.trendingSearches));
+router.post("/searches", auth("customer"), asyncHandler(features.recordSearch));
+router.get("/searches/recent", auth("customer"), asyncHandler(features.recentSearches));
+router.get("/wishlist", auth("customer"), asyncHandler(features.getWishlist));
+router.post("/wishlist", auth("customer"), asyncHandler(features.addWishlist));
+router.delete("/wishlist/:productId", auth("customer"), asyncHandler(features.removeWishlist));
+router.post("/products/:productId/stock-alert", auth("customer"), asyncHandler(features.subscribeStock));
+router.post("/products/:productId/reviews", auth("customer"), asyncHandler(features.createReview));
+router.post("/reviews/:reviewId/helpful", auth("customer"), asyncHandler(features.helpfulReview));
+module.exports = router;

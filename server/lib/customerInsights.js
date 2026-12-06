@@ -281,10 +281,19 @@ async function collectCustomerInsights(customerId, opts = {}) {
   const recommendations = buildRecommendations(customer, { orderStats });
   const reasons = normalizeReasons(customer, latestScoreDoc?.reasons);
   const sanitizedOrders = orders.map((order) => ({
+    _id: order._id,
     id: order._id,
+    orderNumber: order.orderNumber,
     amount: order.amount,
+    total: order.total,
     status: order.status,
     returnStatus: order.returnStatus,
+    returnReason: order.returnReason,
+    returnPhotos: order.returnPhotos,
+    paymentStatus: order.paymentStatus,
+    paymentOption: order.paymentOption,
+    trackingId: order.trackingId,
+    statusHistory: order.statusHistory,
     merchantId: order.merchantId,
     createdAt: order.createdAt,
     items: order.items,
@@ -296,11 +305,14 @@ async function collectCustomerInsights(customerId, opts = {}) {
   });
 
   const sanitizedNotifications = notifications.map((note) => ({
+    _id: note._id,
     id: note._id,
     title: note.title,
     body: note.body,
+    message: note.body,
     type: note.type,
     status: note.status,
+    read: note.status === "read",
     createdAt: note.createdAt,
   }));
 

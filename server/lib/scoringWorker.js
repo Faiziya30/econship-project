@@ -7,6 +7,8 @@ const { calculateScore } = require("./scoringEngine");
 const logger = require("../middleware/logger");
 
 let running = false;
+let loopPromise = null;
+let wakePoll = null;
 const POLL_MS = 3000;
 
 async function processOne(event) {
@@ -87,10 +89,21 @@ async function processOne(event) {
   }
 }
 
-async function pollLoop() {
-  if (running) return;
-  running = true;
+function waitForPoll() {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      wakePoll = null;
+      resolve();
+    }, POLL_MS);
+    wakePoll = () => {
+      clearTimeout(timer);
+      wakePoll = null;
+      resolve();
+    };
+  });
+}
 
+async function pollLoop() {
   while (running) {
     try {
       const event = await ScoringEvent.findOne({
@@ -103,24 +116,27 @@ async function pollLoop() {
       if (event) {
         await processOne(event);
       } else {
-        await new Promise((r) => setTimeout(r, POLL_MS));
+        await waitForPoll();
       }
     } catch (err) {
       logger.error({ err }, 'worker loop error');
-      await new Promise((r) => setTimeout(r, POLL_MS));
+      if (running) await waitForPoll();
     }
   }
 }
 
 function start() {
-  if (!running) {
-    pollLoop();
-    logger.info("Scoring worker started (DB poll).");
-  }
+  if (running) return;
+  running = true;
+  loopPromise = pollLoop();
+  logger.info("Scoring worker started (DB poll).");
 }
 
-function stop() {
+async function stop() {
   running = false;
+  wakePoll?.();
+  if (loopPromise) await loopPromise;
+  loopPromise = null;
 }
 
 module.exports = { start, stop };

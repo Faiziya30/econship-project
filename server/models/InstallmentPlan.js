@@ -38,9 +38,10 @@ const InstallmentPlanSchema = new mongoose.Schema(
     dueDate: Date,
 
     totalAmount: Number,
+    lateFeeApplied: { type: Number, min: 0, default: 0 },
     status: {
       type: String,
-      enum: ["pending", "active", "partial", "completed", "paid"],
+      enum: ["pending", "active", "partial", "completed", "paid", "cancelled"],
       default: "pending",
     },
 
@@ -48,5 +49,9 @@ const InstallmentPlanSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+InstallmentPlanSchema.index({ customerId: 1, status: 1, dueDate: 1 });
+InstallmentPlanSchema.index({ status: 1, dueDate: 1 });
+InstallmentPlanSchema.index({ orderId: 1 });
 
 module.exports = mongoose.model("InstallmentPlan", InstallmentPlanSchema);

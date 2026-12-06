@@ -39,6 +39,8 @@ const CustomerSchema = new mongoose.Schema({
   scoreBoost: { type: Number, default: 0 },
   lastScore: { type: Number, default: 50 },
   lastScoreReasons: { type: [String], default: [] },
+  creditLimit: { type: Number, min: 0 },
+  availableCredit: { type: Number, min: 0 },
 });
 
 module.exports = mongoose.model("Customer", CustomerSchema);

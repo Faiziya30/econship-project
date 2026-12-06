@@ -3,6 +3,7 @@ const ScoringEvent = require("../models/ScoringEvent");
 const Customer = require("../models/Customer");
 const { updateScore } = require("../lib/scoringEngine");
 const Order = require("../models/Order");
+const { releaseReservedCredit } = require("../lib/creditLimit");
 
 exports.payInstallment = async (req, res) => {
   try {
@@ -15,13 +16,16 @@ exports.payInstallment = async (req, res) => {
     if (String(plan.customerId) !== String(customerId)) {
       return res.status(403).json({ message: "Plan access denied" });
     }
+    if (plan.status === "cancelled") return res.status(409).json({ message: "This payment plan has been cancelled" });
 
     // 🔥 PAY LATER → one-shot payment
     if (plan.type === "pay_later") {
+      if (plan.status === "paid") return res.status(409).json({ message: "This payment has already been completed" });
       plan.status = "paid";
       plan.paidAt = new Date();
       await plan.save();
       await Order.findByIdAndUpdate(plan.orderId, { status: "paid" });
+      await releaseReservedCredit(plan.orderId, Number.POSITIVE_INFINITY, `${plan._id}:pay_later`);
 
       // --- FIXED: Immediate Score Update for Pay Later ---
       const bonusPoints = plan.dueDate < new Date() ? -20 : 8;
@@ -60,6 +64,7 @@ exports.payInstallment = async (req, res) => {
     const installment = plan.schedule[index];
     if (!installment)
       return res.status(404).json({ message: "Installment not found" });
+    if (installment.status === "paid") return res.status(409).json({ message: "This installment has already been paid" });
 
     installment.status = "paid";
     installment.paidAt = new Date();
@@ -69,6 +74,7 @@ exports.payInstallment = async (req, res) => {
 
     plan.status = remaining === 0 ? "completed" : "partial";
     await plan.save();
+    await releaseReservedCredit(plan.orderId, installment.amount, `${plan._id}:installment:${index}`);
 
     if (plan.status === "completed")
       await Order.findByIdAndUpdate(plan.orderId, { status: "paid" });

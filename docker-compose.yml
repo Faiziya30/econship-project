@@ -1,0 +1,38 @@
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    volumes:
+      - tradetrust-mongo:/data/db
+    ports:
+      - "27017:27017"
+
+  server:
+    build: ./server
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      MONGO_URI: mongodb://mongo:27017/tradetrust
+      JWT_SECRET: ${JWT_SECRET:-replace-this-local-compose-secret-with-32-random-characters}
+      DEMO_MODE: ${DEMO_MODE:-false}
+      CLIENT_URLS: http://localhost:4200,http://localhost
+    depends_on:
+      - mongo
+    ports:
+      - "5000:5000"
+
+  client:
+    build:
+      context: ./client
+      args:
+        TRADETRUST_API_URL: ${TRADETRUST_API_URL:-http://localhost:5000/api}
+        TRADETRUST_SOCKET_URL: ${TRADETRUST_SOCKET_URL:-http://localhost:5000}
+    restart: unless-stopped
+    depends_on:
+      - server
+    ports:
+      - "4200:80"
+
+volumes:
+  tradetrust-mongo:

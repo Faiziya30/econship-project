@@ -4,6 +4,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { UserRole } from '../../core/models/api.models';
 import { AuthService } from '../../core/services/auth.service';
+import { CartService } from '../../core/services/cart.service';
 import { errorMessage } from '../../core/utils/error-message';
 
 @Component({
@@ -127,7 +128,8 @@ export class AuthComponent implements OnDestroy {
   constructor(
     private readonly route: ActivatedRoute,
     private readonly router: Router,
-    private readonly auth: AuthService
+    private readonly auth: AuthService,
+    private readonly cart: CartService
   ) {
     this.isSignup = this.route.snapshot.data['mode'] === 'signup';
     if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -193,6 +195,9 @@ export class AuthComponent implements OnDestroy {
       next: (response) => {
         this.loading = false;
         this.success = true;
+        if (response.user.role === 'customer') {
+          this.cart.mergeGuestCart().subscribe({ error: (error: unknown) => console.warn('Guest cart merge failed.', error) });
+        }
         const destination =
           response.user.role === 'merchant'
             ? '/workspace/merchant'

@@ -82,12 +82,14 @@ exports.update = async (req, res) => {
     if (!newSlug) throw requestError("Product title must include letters or numbers");
     values.slug = newSlug;
   }
+  const previous = values.stock === undefined ? null : await Product.findOne({ _id: req.params.id, merchantId: merchant._id }).select("stock").lean();
   const product = await Product.findOneAndUpdate(
     { _id: req.params.id, merchantId: merchant._id },
     { $set: values },
     { new: true, runValidators: true }
   );
   if (!product) return res.status(404).json({ success: false, message: "Product not found" });
+  if (previous && product.stock > previous.stock) await require("./marketplaceFeatures-controller").stockBackInStock(product, req.app.get("io"));
   await AuditLog.create({
     actorId: req.user.userId,
     actorRole: "merchant",
@@ -147,6 +149,7 @@ exports.adjustStock = async (req, res) => {
     { new: true, runValidators: true }
   );
   if (!product) return res.status(404).json({ success: false, message: "Product not found or stock cannot be reduced below zero" });
+  if (adjustment > 0) await require("./marketplaceFeatures-controller").stockBackInStock(product, req.app.get("io"));
   await AuditLog.create({
     actorId: req.user.userId,
     actorRole: "merchant",

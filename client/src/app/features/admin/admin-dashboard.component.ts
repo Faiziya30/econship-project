@@ -1,23 +1,12 @@
 import { CommonModule, CurrencyPipe, DatePipe } from '@angular/common';
 import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import {
-  AdminUser,
-  InstallmentPlan,
-  OrderRecord,
-  ScoreRecord
-} from '../../core/models/api.models';
-import { AdminMerchant, AdminService } from '../../core/services/admin.service';
+import { AdminUser, InstallmentPlan, OrderRecord, ScoreRecord } from '../../core/models/api.models';
+import { AdminLog, AdminMerchant, AdminOrder, AdminOverview, AdminRisk, AdminService, AdminSettings } from '../../core/services/admin.service';
 import { errorMessage } from '../../core/utils/error-message';
 
-interface SelectedAdminUser {
-  id: string;
-  name?: string;
-  email: string;
-  scores: ScoreRecord[];
-  plans: InstallmentPlan[];
-  orders: OrderRecord[];
-}
+type AdminSection = 'overview' | 'merchants' | 'users' | 'orders' | 'risk' | 'audit' | 'settings';
+interface SelectedAdminUser extends AdminUser { role?: string; orders: OrderRecord[]; scores: ScoreRecord[]; plans: InstallmentPlan[]; customer?: Record<string, unknown> | null; }
 
 @Component({
   selector: 'app-admin-dashboard',
@@ -25,113 +14,109 @@ interface SelectedAdminUser {
   imports: [CommonModule, CurrencyPipe, DatePipe, FormsModule],
   template: `
     <div class="page-view admin-view">
-      <div class="page-heading"><div><p class="eyebrow"><span class="pulse-dot"></span> TRUST OPERATIONS</p><h1>Platform, <em>in perspective.</em></h1><p>Review registered accounts and the profile history returned by the administration API.</p></div><span class="secure-pill"><i></i> Administrator access</span></div>
-      <div *ngIf="loading" class="loading-state"><span class="spinner"></span><p>Loading platform accounts…</p></div>
-      <div *ngIf="error" class="error-panel" role="alert"><b>Platform data is unavailable.</b><p>{{ error }}</p><button class="button button-outline" (click)="load()">Try again</button></div>
-      <ng-container *ngIf="!loading && !error">
-        <section class="admin-summary"><article><span class="eyebrow">REGISTERED ACCOUNTS</span><strong>{{ users.length }}</strong></article><article><span class="eyebrow">ACTIVE PLANS</span><strong>{{ activePlans }}</strong></article><article><span class="eyebrow">SCORED PROFILES</span><strong>{{ scoredUsers }}</strong></article></section>
-        <section class="surface-panel admin-merchants">
-          <div class="panel-heading"><div><p class="eyebrow">STORE GOVERNANCE</p><h2>Merchant applications</h2></div><label>Filter <select [(ngModel)]="merchantStatus" (change)="loadMerchants()"><option value="">All stores</option><option value="pending">Pending</option><option value="approved">Approved</option><option value="suspended">Suspended</option></select></label></div>
-          <p *ngIf="merchantError" class="form-error" role="alert">{{ merchantError }}</p>
-          <label class="merchant-review-note">Review note <input [(ngModel)]="merchantNote" placeholder="Reason for approval or action" /></label>
-          <div *ngIf="merchants.length; else noMerchants" class="admin-merchant-list">
-            <article *ngFor="let merchant of merchants" class="admin-merchant-row"><div><b>{{ merchant.storeName || merchant.email || 'Merchant store' }}</b><small>{{ merchant.city || 'Location not set' }} · {{ merchant.productCount ?? 0 }} products · {{ merchant.status | titlecase }}</small><small *ngIf="merchant.reviewNote">{{ merchant.reviewNote }}</small></div>
-              <span class="merchant-review-actions"><button *ngIf="merchant.status === 'pending'" type="button" class="button button-green" [disabled]="reviewingMerchantId === merchant._id" (click)="reviewMerchant(merchant, 'approve')">Approve</button><button *ngIf="merchant.status === 'pending'" type="button" class="button button-outline" [disabled]="reviewingMerchantId === merchant._id" (click)="reviewMerchant(merchant, 'reject')">Reject</button><button *ngIf="merchant.status === 'approved'" type="button" class="button button-outline" [disabled]="reviewingMerchantId === merchant._id" (click)="reviewMerchant(merchant, 'suspend')">Suspend</button></span>
-            </article>
-          </div>
-          <ng-template #noMerchants><div class="inline-empty"><p>No stores match this filter.</p></div></ng-template>
-        </section>
-        <section class="admin-layout">
-          <article class="surface-panel admin-users"><div class="panel-heading"><div><p class="eyebrow">ACCOUNT DIRECTORY</p><h2>Users</h2></div><span class="muted-count">{{ users.length }} accounts</span></div>
-            <div *ngIf="users.length; else noUsers" class="admin-user-list"><button *ngFor="let user of users" type="button" class="admin-user-row" [class.selected]="selectedUser?.id === user.id" (click)="showDetail(user)"><span class="customer-initial">{{ initials(user) }}</span><span class="admin-user-name"><b>{{ user.name || user.email }}</b><small>{{ user.email }} · joined {{ user.createdAt | date:'MMM y' }}</small></span><span class="customer-score">{{ user.lastScore ?? '—' }}</span><span class="user-plans">{{ user.activePlans ?? 0 }} plans</span></button></div>
-            <ng-template #noUsers><div class="inline-empty"><p>The admin API returned no user records.</p></div></ng-template>
-          </article>
-          <article class="surface-panel admin-user-detail"><div class="panel-heading"><div><p class="eyebrow">ACCOUNT DETAIL</p><h2>{{ selectedUser?.name || selectedUser?.email || 'Select an account' }}</h2></div></div>
-            <p *ngIf="detailError" class="form-error" role="alert">{{ detailError }}</p>
-            <ng-container *ngIf="selectedUser; else selectUser"><div class="detail-stats"><span>ORDERS <b>{{ selectedUser.orders.length }}</b></span><span>SCORE RECORDS <b>{{ selectedUser.scores.length }}</b></span><span>PLANS <b>{{ selectedUser.plans.length }}</b></span></div>
-              <h3 class="subsection-title">Recent score history</h3><div *ngFor="let score of selectedUser.scores | slice:0:5" class="admin-history-row"><span class="history-dot"></span><b>{{ score.score ?? '—' }} <small>{{ score.level || 'Score update' }}</small></b><small>{{ score.createdAt | date:'MMM d, y' }}</small></div>
-              <h3 class="subsection-title">Latest orders</h3><div *ngFor="let order of selectedUser.orders | slice:0:5" class="detail-order"><span>{{ order.items?.[0]?.name || 'Order' }}</span><b>{{ order.amount | currency:'INR':'symbol':'1.0-0' }}</b><small>{{ order.status || 'received' }}</small></div>
-            </ng-container><ng-template #selectUser><div class="inline-empty"><p>Choose an account to request its score, order, and plan details.</p></div></ng-template>
-          </article>
-        </section>
-        <p class="admin-api-note">User and activity data are shown as returned by the existing administration API.</p>
-      </ng-container>
+      <div class="page-heading"><div><p class="eyebrow"><span class="pulse-dot"></span> TRUST OPERATIONS</p><h1>Platform, <em>in perspective.</em></h1><p>Govern marketplace health, customer accounts, orders, risk, and credit policy.</p></div><span class="secure-pill"><i></i> Administrator access</span></div>
+      <nav class="admin-nav" aria-label="Admin console sections"><button *ngFor="let item of sections" type="button" [class.active]="section === item.key" (click)="selectSection(item.key)">{{ item.label }}</button></nav>
+      <p *ngIf="error" class="error-panel" role="alert">{{ error }} <button class="button button-outline" (click)="refresh()">Retry</button></p>
+
+      <section *ngIf="section === 'overview'" class="admin-section">
+        <div *ngIf="loading" class="loading-state"><span class="spinner"></span><p>Loading platform overview?</p></div>
+        <ng-container *ngIf="overview as data">
+          <div class="admin-summary"><article><span class="eyebrow">GMV</span><strong>{{ data.gmv | currency:'INR':'symbol':'1.0-0' }}</strong><small>All successful marketplace orders</small></article><article><span class="eyebrow">ACTIVE USERS</span><strong>{{ data.activeUsers | number }}</strong><small>{{ data.users }} registered customers</small></article><article><span class="eyebrow">APPROVED MERCHANTS</span><strong>{{ data.approvedMerchants | number }}</strong><small>{{ data.pendingApplications }} applications pending</small></article><article><span class="eyebrow">CREDIT EXPOSURE</span><strong>{{ data.exposure | currency:'INR':'symbol':'1.0-0' }}</strong><small>Reserved and outstanding</small></article><article><span class="eyebrow">OVERDUE PLANS</span><strong>{{ data.overduePlans | number }}</strong><small>{{ data.orders }} global orders</small></article></div>
+          <article class="surface-panel admin-chart"><div class="panel-heading"><div><p class="eyebrow">LAST 7 DAYS</p><h2>Marketplace activity</h2></div><span>GMV ? orders ? new users</span></div><div class="chart-bars"><div *ngFor="let label of data.charts.labels; let i = index" class="chart-day"><div class="bar-stack"><span class="bar gmv-bar" [style.height.px]="barHeight(data.charts.gmv, i, 110)" [title]="'GMV ' + (data.charts.gmv[i] | currency:'INR')"></span><span class="bar order-bar" [style.height.px]="barHeight(data.charts.orders, i, 110)" [title]="data.charts.orders[i] + ' orders'"></span><span class="bar user-bar" [style.height.px]="barHeight(data.charts.users, i, 110)" [title]="data.charts.users[i] + ' new users'"></span></div><small>{{ label | date:'EEE' }}</small></div></div><div class="chart-legend"><span><i class="gmv-bar"></i>GMV</span><span><i class="order-bar"></i>Orders</span><span><i class="user-bar"></i>New users</span></div></article>
+        </ng-container>
+      </section>
+
+      <section *ngIf="section === 'merchants'" class="surface-panel admin-section panel-pad">
+        <div class="panel-heading"><div><p class="eyebrow">STORE GOVERNANCE</p><h2>Merchant applications</h2></div><label>Application status <select [(ngModel)]="merchantStatus" (change)="loadMerchants()"><option value="">All</option><option value="pending">Pending</option><option value="approved">Approved</option><option value="suspended">Suspended</option><option value="rejected">Rejected</option></select></label></div>
+        <p *ngIf="merchantError" class="form-error" role="alert">{{ merchantError }}</p><label class="inline-field">Review note <input [(ngModel)]="merchantNote" placeholder="Reason for rejection or suspension" /></label>
+        <div *ngFor="let merchant of merchants" class="admin-row"><div><b>{{ merchant.storeName || merchant.email || 'Merchant store' }}</b><small>{{ merchant.email }} ? {{ merchant.city || 'Location not set' }} ? {{ merchant.productCount ?? 0 }} products</small><small>Status: {{ merchant.status | titlecase }} <span *ngIf="merchant.reviewNote">? {{ merchant.reviewNote }}</span></small></div><div class="row-actions"><button *ngIf="merchant.status === 'pending' || merchant.status === 'suspended'" class="button button-green" [disabled]="busyId === merchant._id" (click)="reviewMerchant(merchant,'approve')">Approve</button><button *ngIf="merchant.status === 'pending'" class="button button-outline" [disabled]="busyId === merchant._id" (click)="reviewMerchant(merchant,'reject')">Reject</button><button *ngIf="merchant.status === 'approved'" class="button button-outline" [disabled]="busyId === merchant._id" (click)="reviewMerchant(merchant,'suspend')">Suspend</button></div></div>
+        <p *ngIf="!merchants.length" class="inline-empty">No merchant applications match this filter.</p>
+      </section>
+
+      <section *ngIf="section === 'users'" class="admin-section admin-split">
+        <article class="surface-panel panel-pad"><div class="panel-heading"><div><p class="eyebrow">ACCOUNT DIRECTORY</p><h2>Customers</h2></div><span class="muted-count">{{ userTotal }} accounts</span></div><div class="filters"><input [(ngModel)]="userQuery" placeholder="Search name or email" (keyup.enter)="loadUsers()"/><select [(ngModel)]="userStatus" (change)="loadUsers()"><option value="">All status</option><option value="active">Active</option><option value="suspended">Suspended</option></select><button class="button button-outline" (click)="loadUsers()">Search</button></div>
+          <div *ngFor="let user of users" class="admin-user-row" [class.selected]="selectedUser?.id === user.id"><button class="user-select" (click)="showDetail(user)"><span class="customer-initial">{{ initials(user) }}</span><span><b>{{ user.name || user.email }}</b><small>{{ user.email }} ? {{ user.createdAt | date:'MMM y' }}</small></span></button><span class="user-meta">Score {{ user.lastScore ?? '?' }} ? {{ user.activePlans ?? 0 }} plans</span><span class="status-pill" [class.inactive]="user.isActive === false">{{ user.isActive === false ? 'Suspended' : 'Active' }}</span></div>
+          <p *ngIf="!users.length" class="inline-empty">No users found.</p></article>
+        <article class="surface-panel panel-pad user-detail"><div class="panel-heading"><div><p class="eyebrow">FULL ACCOUNT DETAIL</p><h2>{{ selectedUser?.name || selectedUser?.email || 'Select a customer' }}</h2></div><button *ngIf="selectedUser" class="button" [class.button-green]="selectedUser.isActive === false" [class.button-outline]="selectedUser.isActive !== false" [disabled]="busyId === selectedUser.id" (click)="setUserStatus(selectedUser)">{{ selectedUser.isActive === false ? 'Reactivate' : 'Suspend' }}</button></div>
+          <p *ngIf="detailError" class="form-error">{{ detailError }}</p><ng-container *ngIf="selectedUser"><p>{{ selectedUser.email }} ? Joined {{ selectedUser.createdAt | date:'mediumDate' }} ? {{ selectedUser.isActive === false ? 'Suspended' : 'Active' }} <span *ngIf="selectedUser.suspensionReason">? {{ selectedUser.suspensionReason }}</span></p><div class="detail-stats"><span>ORDERS <b>{{ selectedUser.orders.length }}</b></span><span>SCORE RECORDS <b>{{ selectedUser.scores.length }}</b></span><span>PLANS <b>{{ selectedUser.plans.length }}</b></span></div><h3 class="subsection-title">Score history</h3><div *ngFor="let score of selectedUser.scores" class="history-line"><b>{{ score.score ?? score.value ?? '?' }}</b><span>{{ score.level || 'Score update' }}</span><small>{{ (score.createdAt || score.date) | date:'medium' }}</small></div><h3 class="subsection-title">Orders</h3><div *ngFor="let order of selectedUser.orders" class="history-line"><b>{{ order.orderNumber || order._id }}</b><span>{{ order.status || '?' }} ? {{ order.amount | currency:'INR' }}</span><small>{{ order.createdAt | date:'mediumDate' }}</small></div><h3 class="subsection-title">Installment plans</h3><div *ngFor="let plan of selectedUser.plans" class="history-line"><b>{{ plan.type || 'Credit plan' }}</b><span>{{ plan.status }} ? {{ plan.totalAmount | currency:'INR' }}</span><small>{{ plan.dueDate | date:'mediumDate' }}</small></div></ng-container><p *ngIf="!selectedUser" class="inline-empty">Select a customer to inspect profile, scores, orders, and credit plans.</p></article>
+      </section>
+
+      <section *ngIf="section === 'orders'" class="surface-panel admin-section panel-pad"><div class="panel-heading"><div><p class="eyebrow">MARKETPLACE OPERATIONS</p><h2>Global orders</h2></div><span class="muted-count">{{ orders.length }} shown</span></div><div class="filters"><input [(ngModel)]="orderQuery" placeholder="Order number or ID" (keyup.enter)="loadOrders()"/><select [(ngModel)]="orderStatus" (change)="loadOrders()"><option value="">All statuses</option><option *ngFor="let status of orderStatuses" [value]="status">{{ status | titlecase }}</option></select><button class="button button-outline" (click)="loadOrders()">Search</button></div><p *ngIf="orderError" class="form-error">{{ orderError }}</p>
+        <article *ngFor="let order of orders" class="order-admin-card"><div class="order-admin-main"><div><b>{{ order.orderNumber || order._id }}</b><small>{{ customerName(order) }} ? {{ merchantName(order) }}</small><small>{{ order.createdAt | date:'medium' }} ? {{ order.paymentOption || 'pay now' }} ? {{ order.amount | currency:'INR' }}</small></div><span class="status-pill">{{ order.status }}</span><button *ngIf="canCancel(order)" class="button button-outline" [disabled]="busyId === order._id" (click)="cancelOrder(order)">Cancel</button></div><details><summary>Status history ({{ order.statusHistory?.length || 0 }})</summary><div *ngFor="let entry of order.statusHistory" class="history-line"><b>{{ entry.status }}</b><span>{{ entry.note || 'Status updated' }}</span><small>{{ entry.at | date:'medium' }} ? {{ entry.by || 'system' }}</small></div></details></article><p *ngIf="!orders.length" class="inline-empty">No orders match your filters.</p>
+      </section>
+
+      <section *ngIf="section === 'risk'" class="surface-panel admin-section panel-pad"><div class="panel-heading"><div><p class="eyebrow">TRUST & SAFETY</p><h2>Risk center</h2></div><div class="filters"><select [(ngModel)]="riskStatus" (change)="loadRisk()"><option value="">All statuses</option><option value="detected">Detected</option><option value="escalated">Escalated</option><option value="resolved">Resolved</option></select><select [(ngModel)]="riskType" (change)="loadRisk()"><option value="">All detectors</option><option value="failed_payment">Failed payments</option><option value="rapid_burst">Rapid bursts</option><option value="high_returns">High returns</option><option value="repeat_late">Repeat late payments</option></select></div></div><p class="muted-note">Detectors flag repeated payment failures, rapid order bursts, high return rates, and repeat overdue installments.</p>
+        <article *ngFor="let risk of risks" class="admin-row"><div><b>{{ riskLabel(risk.type) }} ? {{ riskCustomerName(risk) }}</b><small>{{ risk.createdAt | date:'medium' }} ? {{ risk.status | titlecase }}</small><small>{{ risk.details | json }}</small></div><div class="row-actions"><button *ngIf="risk.status !== 'resolved'" class="button button-outline" [disabled]="busyId === risk._id" (click)="updateRisk(risk,'escalate')">Escalate</button><button *ngIf="risk.status !== 'resolved'" class="button button-green" [disabled]="busyId === risk._id" (click)="updateRisk(risk,'resolve')">Resolve</button></div></article><p *ngIf="!risks.length" class="inline-empty">No suspicious activity matches this filter.</p>
+      </section>
+
+      <section *ngIf="section === 'audit'" class="surface-panel admin-section panel-pad"><div class="panel-heading"><div><p class="eyebrow">ADMINISTRATIVE RECORD</p><h2>Audit log</h2></div></div><div class="filters"><input [(ngModel)]="auditAction" placeholder="Action"/><input [(ngModel)]="auditResource" placeholder="Resource type"/><input type="date" [(ngModel)]="auditFrom"/><input type="date" [(ngModel)]="auditTo"/><button class="button button-outline" (click)="loadAudit()">Apply filters</button></div><div *ngFor="let log of logs" class="admin-row"><div><b>{{ log.action }}</b><small>{{ log.resourceType }} ? {{ log.resourceId }} ? {{ log.actorRole }} ({{ log.actorId }})</small><small>{{ log.details | json }}</small></div><time>{{ log.createdAt | date:'medium' }}</time></div><p *ngIf="!logs.length" class="inline-empty">No audit records match the selected filters.</p></section>
+
+      <section *ngIf="section === 'settings'" class="surface-panel admin-section panel-pad"><div class="panel-heading"><div><p class="eyebrow">CREDIT POLICY</p><h2>Platform settings</h2></div><button class="button button-green" [disabled]="savingSettings" (click)="saveSettings()">{{ savingSettings ? 'Saving?' : 'Save settings' }}</button></div><p *ngIf="settingsMessage" class="form-success">{{ settingsMessage }}</p><p *ngIf="settingsError" class="form-error">{{ settingsError }}</p><h3 class="subsection-title">Credit tiers</h3><div class="tier-grid"><label *ngFor="let tier of settings.creditTiers; let i = index">Minimum score<input type="number" min="0" max="100" [(ngModel)]="settings.creditTiers[i].minScore"/><span>Credit limit (?)</span><input type="number" min="0" [(ngModel)]="settings.creditTiers[i].limit"/><button type="button" class="button button-outline" (click)="removeTier(i)">Remove tier</button></label></div><button class="button button-outline" (click)="addTier()">Add credit tier</button><h3 class="subsection-title">Fees (%)</h3><div class="fee-grid"><label>Pay later fee rate<input type="number" min="0" max="100" step="0.1" [(ngModel)]="settings.fees.payLaterRate"/></label><label>Installment fee rate<input type="number" min="0" max="100" step="0.1" [(ngModel)]="settings.fees.installmentRate"/></label><label>Late fee rate<input type="number" min="0" max="100" step="0.1" [(ngModel)]="settings.fees.lateFeeRate"/></label></div><p class="muted-note">Changes are persisted as platform policy configuration and recorded in the audit log.</p></section>
     </div>
   `,
   styles: [`
-    .admin-merchants{margin:22px 0;padding:20px}.admin-merchants .panel-heading{display:flex;justify-content:space-between;align-items:center;gap:12px}.admin-merchants .panel-heading label,.merchant-review-note{display:grid;gap:6px;color:var(--muted,#4b5b6e);font-size:13px;font-weight:600}.admin-merchants select,.merchant-review-note input{min-height:42px;padding:9px 12px;border:1px solid var(--line,#d5dde2);border-radius:8px;background:var(--surface,#fff);color:inherit}.merchant-review-note{max-width:520px;margin:12px 0}.admin-merchant-list{display:grid}.admin-merchant-row{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:14px 0;border-top:1px solid var(--line,#e8ecef)}.admin-merchant-row small{display:block;color:var(--muted,#4b5b6e);margin-top:5px}.merchant-review-actions{display:flex;gap:8px;flex-wrap:wrap}.merchant-review-actions .button{min-height:38px;padding:8px 14px}@media(max-width:600px){.admin-merchant-row{align-items:flex-start;flex-direction:column}}
+    .admin-nav{display:flex;gap:8px;overflow:auto;padding:8px 0 18px}.admin-nav button{border:1px solid var(--line,#d5dde2);border-radius:999px;background:var(--surface,#fff);padding:10px 15px;color:inherit;white-space:nowrap}.admin-nav button.active{background:#173d35;color:#fff;border-color:#173d35}.admin-section{margin:8px 0 24px}.panel-pad{padding:22px}.admin-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}.admin-summary article{display:grid;gap:8px;padding:18px;border:1px solid var(--line,#e1e6e9);border-radius:14px;background:var(--surface,#fff)}.admin-summary strong{font-size:clamp(22px,3vw,32px)}.admin-summary small,.admin-row small,.admin-user-row small,.order-admin-card small{display:block;color:var(--muted,#657487);margin-top:5px}.admin-chart{margin-top:18px;padding:20px}.admin-chart .panel-heading,.panel-heading{display:flex;align-items:center;justify-content:space-between;gap:16px}.chart-bars{height:160px;display:grid;grid-template-columns:repeat(7,1fr);align-items:end;gap:12px;padding:18px 0 0}.chart-day{text-align:center}.bar-stack{height:116px;display:flex;align-items:end;justify-content:center;gap:4px}.bar{width:min(20px,20%);min-height:2px;border-radius:4px 4px 0 0}.gmv-bar{background:#1d6b58}.order-bar{background:#eda34b}.user-bar{background:#8c75c5}.chart-legend{display:flex;gap:16px;justify-content:flex-end;margin-top:8px}.chart-legend span{display:flex;align-items:center;gap:6px;font-size:12px}.chart-legend i{width:9px;height:9px;border-radius:50%}.filters,.row-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.filters{margin:14px 0}.filters input,.filters select,.inline-field input,.panel-heading select,.tier-grid input,.fee-grid input{min-height:40px;padding:8px 10px;border:1px solid var(--line,#d5dde2);border-radius:8px;background:var(--surface,#fff);color:inherit}.inline-field{display:flex;align-items:center;gap:10px;margin:12px 0}.inline-field input{min-width:min(420px,100%)}.admin-row{display:flex;justify-content:space-between;align-items:center;gap:18px;padding:14px 0;border-top:1px solid var(--line,#e8ecef)}.admin-row>div:first-child{min-width:0}.admin-row small{overflow-wrap:anywhere}.admin-split{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:16px}.admin-user-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0;border-top:1px solid var(--line,#e8ecef)}.admin-user-row.selected{background:#f5f8f6}.user-select{display:flex;align-items:center;gap:10px;text-align:left;border:0;background:transparent;color:inherit;min-width:0}.user-select>span:last-child{overflow:hidden}.user-select small{overflow:hidden;text-overflow:ellipsis}.user-meta{font-size:12px;color:var(--muted,#657487);white-space:nowrap}.status-pill{background:#e8f4ec;color:#247348;border-radius:999px;padding:5px 9px;font-size:12px;white-space:nowrap}.status-pill.inactive{background:#fff0eb;color:#a43b2b}.detail-stats{display:flex;gap:16px;margin:16px 0}.detail-stats span{font-size:12px;color:var(--muted,#657487)}.detail-stats b{display:block;color:inherit;font-size:20px}.subsection-title{margin:20px 0 8px}.history-line{display:grid;grid-template-columns:minmax(90px,auto) 1fr auto;gap:12px;padding:9px 0;border-top:1px solid var(--line,#edf0f1);align-items:center}.history-line small{color:var(--muted,#657487)}.order-admin-card{padding:14px 0;border-top:1px solid var(--line,#e8ecef)}.order-admin-main{display:flex;align-items:center;gap:14px;justify-content:space-between}.order-admin-main>div:first-child{margin-right:auto}.order-admin-card details{margin:10px 0 0 8px}.order-admin-card summary{cursor:pointer;color:var(--muted,#657487)}.muted-note,.muted-count{color:var(--muted,#657487)}.tier-grid,.fee-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:12px 0}.tier-grid label,.fee-grid label{display:grid;gap:7px;padding:12px;border:1px solid var(--line,#e5eaec);border-radius:10px}.form-success{color:#247348}.error-panel{padding:12px;color:#a43b2b;background:#fff0eb;border-radius:10px}@media(max-width:900px){.admin-split{grid-template-columns:1fr}}@media(max-width:650px){.admin-row,.order-admin-main{align-items:flex-start;flex-direction:column}.admin-user-row{align-items:flex-start;flex-wrap:wrap}.user-meta{margin-left:48px}.history-line{grid-template-columns:1fr}.admin-chart .panel-heading{align-items:flex-start;flex-direction:column}}
   `]
 })
 export class AdminDashboardComponent implements OnInit {
+  readonly sections: Array<{ key: AdminSection; label: string }> = [
+    { key: 'overview', label: 'Overview' }, { key: 'merchants', label: 'Merchants' }, { key: 'users', label: 'Users' },
+    { key: 'orders', label: 'Orders' }, { key: 'risk', label: 'Risk center' }, { key: 'audit', label: 'Audit log' }, { key: 'settings', label: 'Settings' }
+  ];
+  readonly orderStatuses = ['pending','payment_pending','placed','awaiting_review','accepted','paid','packed','shipped','out_for_delivery','delivered','cancelled','returned','failed','chargeback','installment_pending','installment_partial','installment_completed','pay_later_pending','pay_later_completed'];
+  section: AdminSection = 'overview';
+  overview: AdminOverview | null = null;
   users: AdminUser[] = [];
+  userTotal = 0;
   selectedUser: SelectedAdminUser | null = null;
-  loading = true;
-  error = '';
-  detailError = '';
   merchants: AdminMerchant[] = [];
-  merchantStatus = 'pending';
-  merchantNote = '';
-  merchantError = '';
-  reviewingMerchantId = '';
-
+  orders: AdminOrder[] = [];
+  risks: AdminRisk[] = [];
+  logs: AdminLog[] = [];
+  settings: AdminSettings = { creditTiers: [], fees: { payLaterRate: 0, installmentRate: 0, lateFeeRate: 0 } };
+  merchantStatus = 'pending'; merchantNote = ''; merchantError = '';
+  userQuery = ''; userStatus = ''; orderQuery = ''; orderStatus = ''; riskStatus = ''; riskType = '';
+  auditAction = ''; auditResource = ''; auditFrom = ''; auditTo = '';
+  loading = false; error = ''; detailError = ''; orderError = ''; settingsError = ''; settingsMessage = ''; savingSettings = false; busyId = '';
   constructor(private readonly admin: AdminService) {}
-
-  ngOnInit(): void {
-    this.load();
+  ngOnInit(): void { this.loadOverview(); }
+  selectSection(section: AdminSection): void {
+    this.section = section;
+    if (section === 'merchants') this.loadMerchants();
+    if (section === 'users') this.loadUsers();
+    if (section === 'orders') this.loadOrders();
+    if (section === 'risk') this.loadRisk();
+    if (section === 'audit') this.loadAudit();
+    if (section === 'settings') this.loadSettings();
   }
-
-  get activePlans(): number {
-    return this.users.reduce((total, user) => total + (user.activePlans ?? 0), 0);
-  }
-
-  get scoredUsers(): number {
-    return this.users.filter((user) => user.lastScore !== undefined).length;
-  }
-
-  initials(user: AdminUser): string {
-    return (user.name || user.email).split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((part) => part[0].toUpperCase()).join('');
-  }
-
-  load(): void {
-    this.loading = true;
-    this.error = '';
-    this.admin.users().subscribe({
-      next: (result) => { this.users = result.users; this.loading = false; },
-      error: (error: unknown) => { this.loading = false; this.error = errorMessage(error, 'Could not load administrator accounts.'); }
-    });
-    this.loadMerchants();
-  }
-
-  loadMerchants(): void {
-    this.merchantError = '';
-    this.admin.merchants(this.merchantStatus || undefined).subscribe({
-      next: (result) => { this.merchants = result.merchants; },
-      error: (error: unknown) => { this.merchantError = errorMessage(error, 'Merchant applications could not be loaded.'); }
-    });
-  }
-
+  refresh(): void { this.error = ''; this.loadOverview(); }
+  loadOverview(): void { this.loading = true; this.admin.overview().subscribe({ next: (result) => { this.overview = result.overview; this.loading = false; }, error: (err: unknown) => { this.error = errorMessage(err, 'Could not load platform overview.'); this.loading = false; } }); }
+  loadMerchants(): void { this.merchantError = ''; this.admin.merchants(this.merchantStatus || undefined).subscribe({ next: (result) => this.merchants = result.merchants, error: (err: unknown) => this.merchantError = errorMessage(err, 'Merchant applications could not be loaded.') }); }
   reviewMerchant(merchant: AdminMerchant, action: 'approve' | 'suspend' | 'reject'): void {
-    const note = this.merchantNote.trim();
-    if (action !== 'approve' && note.length < 3) {
-      this.merchantError = 'Add a short reason before rejecting or suspending a store.';
-      return;
-    }
-    this.reviewingMerchantId = merchant._id;
-    this.merchantError = '';
-    this.admin.reviewMerchant(merchant._id, action, note).subscribe({
-      next: () => { this.reviewingMerchantId = ''; this.loadMerchants(); },
-      error: (error: unknown) => {
-        this.merchantError = errorMessage(error, 'Merchant review could not be saved.');
-        this.reviewingMerchantId = '';
-      }
-    });
+    const note = this.merchantNote.trim(); if (action !== 'approve' && note.length < 3) { this.merchantError = 'Add a reason before rejecting or suspending a store.'; return; }
+    this.busyId = merchant._id; this.admin.reviewMerchant(merchant._id, action, note).subscribe({ next: () => { this.busyId = ''; this.loadMerchants(); }, error: (err: unknown) => { this.merchantError = errorMessage(err, 'Merchant review could not be saved.'); this.busyId = ''; } });
   }
-
-  showDetail(user: AdminUser): void {
-    this.detailError = '';
-    this.admin.userDetail(user.id).subscribe({
-      next: (result) => { this.selectedUser = { ...result.user, orders: result.orders ?? [], scores: result.scores ?? [], plans: result.plans ?? [] }; },
-      error: (error: unknown) => { this.detailError = errorMessage(error, 'Could not load this account’s details.'); }
-    });
+  loadUsers(): void { this.admin.users({ q: this.userQuery.trim(), status: this.userStatus, limit: 50 }).subscribe({ next: (result) => { this.users = result.users; this.userTotal = result.pagination?.total ?? result.users.length; }, error: (err: unknown) => this.error = errorMessage(err, 'Could not load users.') }); }
+  showDetail(user: AdminUser): void { this.detailError = ''; this.admin.userDetail(user.id).subscribe({ next: (result) => { const id = result.user.id || result.user._id || user.id; this.selectedUser = { ...user, ...result.user, id, orders: result.orders || [], scores: result.scores || [], plans: result.plans || [], customer: result.customer }; }, error: (err: unknown) => this.detailError = errorMessage(err, 'Could not load account details.') }); }
+  setUserStatus(user: SelectedAdminUser): void {
+    const action = user.isActive === false ? 'reactivate' : 'suspend'; const reason = action === 'suspend' ? (window.prompt('Reason for suspension') || '').trim() : '';
+    if (action === 'suspend' && reason.length < 3) return;
+    this.busyId = user.id; this.admin.setUserStatus(user.id, action, reason).subscribe({ next: () => { this.busyId = ''; this.loadUsers(); this.showDetail(user); }, error: (err: unknown) => { this.detailError = errorMessage(err, 'User status could not be changed.'); this.busyId = ''; } });
   }
+  loadOrders(): void { this.orderError = ''; this.admin.orders({ q: this.orderQuery.trim(), status: this.orderStatus }).subscribe({ next: (result) => this.orders = result.orders, error: (err: unknown) => this.orderError = errorMessage(err, 'Global orders could not be loaded.') }); }
+  canCancel(order: AdminOrder): boolean { return !['cancelled','returned','chargeback','delivered'].includes(String(order.status)); }
+  cancelOrder(order: AdminOrder): void { const note = (window.prompt('Reason for admin cancellation') || '').trim(); if (note.length < 3) return; this.busyId = order._id; this.admin.cancelOrder(order._id, note).subscribe({ next: () => { this.busyId = ''; this.loadOrders(); }, error: (err: unknown) => { this.orderError = errorMessage(err, 'Order could not be cancelled.'); this.busyId = ''; } }); }
+  loadRisk(): void { this.admin.riskActivities({ status: this.riskStatus, type: this.riskType }).subscribe({ next: (result) => this.risks = result.activities, error: (err: unknown) => this.error = errorMessage(err, 'Risk activity could not be loaded.') }); }
+  updateRisk(risk: AdminRisk, action: 'resolve' | 'escalate'): void { const note = (window.prompt(`Optional note for ${action}`) || '').trim(); this.busyId = risk._id; this.admin.updateRisk(risk._id, action, note).subscribe({ next: () => { this.busyId = ''; this.loadRisk(); }, error: (err: unknown) => { this.error = errorMessage(err, 'Risk activity update failed.'); this.busyId = ''; } }); }
+  loadAudit(): void { this.admin.auditLogs({ action: this.auditAction.trim(), resourceType: this.auditResource.trim(), from: this.auditFrom, to: this.auditTo ? `${this.auditTo}T23:59:59.999Z` : undefined }).subscribe({ next: (result) => this.logs = result.logs, error: (err: unknown) => this.error = errorMessage(err, 'Audit log could not be loaded.') }); }
+  loadSettings(): void { this.settingsError = ''; this.admin.settings().subscribe({ next: (result) => this.settings = result.settings, error: (err: unknown) => this.settingsError = errorMessage(err, 'Platform settings could not be loaded.') }); }
+  saveSettings(): void { this.savingSettings = true; this.settingsError = ''; this.settingsMessage = ''; this.settings.creditTiers.sort((a,b) => b.minScore - a.minScore); this.admin.saveSettings(this.settings).subscribe({ next: (result) => { this.settings = result.settings; this.settingsMessage = 'Platform settings saved and audited.'; this.savingSettings = false; }, error: (err: unknown) => { this.settingsError = errorMessage(err, 'Settings could not be saved.'); this.savingSettings = false; } }); }
+  addTier(): void { this.settings.creditTiers.push({ minScore: 0, limit: 0 }); }
+  removeTier(index: number): void { if (this.settings.creditTiers.length > 1) this.settings.creditTiers.splice(index, 1); }
+  initials(user: AdminUser): string { return (user.name || user.email).split(/[\s@.]+/).filter(Boolean).slice(0,2).map((part) => part[0].toUpperCase()).join(''); }
+  customerName(order: AdminOrder): string { return typeof order.customerId === 'object' ? order.customerId?.name || order.customerId?.email || 'Customer' : 'Customer'; }
+  merchantName(order: AdminOrder): string { return typeof order.merchantId === 'object' ? order.merchantId?.storeName || order.merchantId?.name || 'Store' : 'Store'; }
+  riskCustomerName(risk: AdminRisk): string { return typeof risk.customerId === 'object' && risk.customerId ? risk.customerId.name || risk.customerId.email || 'Customer' : 'Customer'; }
+  riskLabel(type: string): string { return ({ failed_payment: 'Repeated failed payments', rapid_burst: 'Rapid order burst', high_returns: 'High return rate', repeat_late: 'Repeat late payments' } as Record<string,string>)[type] || type; }
+  barHeight(values: number[], index: number, maxHeight: number): number { const max = Math.max(...values, 1); return values[index] ? Math.max(3, values[index] / max * maxHeight) : 2; }
 }

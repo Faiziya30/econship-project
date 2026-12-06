@@ -1,7 +1,7 @@
 import { CommonModule, CurrencyPipe } from '@angular/common';
 import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { CatalogProduct } from '../../data/products';
+import { CatalogProduct } from '../../core/models/product.models';
 import { ProductService, StorePage } from '../../core/services/product.service';
 import { CartService } from '../../core/services/cart.service';
 import { errorMessage } from '../../core/utils/error-message';

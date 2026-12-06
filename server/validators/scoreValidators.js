@@ -21,6 +21,7 @@ const realtimeSchema = {
       count: Joi.number().integer().min(1).max(12),
     }).optional(),
     payLaterDays: Joi.number().integer().valid(15, 30, 45).optional(),
+    couponCode: Joi.string().trim().max(32).allow("").optional(),
   }),
 };
 

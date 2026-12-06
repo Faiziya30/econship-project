@@ -7,7 +7,7 @@ const NotificationSchema = new mongoose.Schema({
   body: { type: String, required: true },
   type: {
     type: String,
-    enum: ["score", "order", "payment", "booster", "system"],
+    enum: ["score", "order", "payment", "booster", "system", "reminder", "late"],
     default: "system",
   },
   status: { type: String, enum: ["unread", "read"], default: "unread" },
@@ -15,6 +15,8 @@ const NotificationSchema = new mongoose.Schema({
   readAt: Date,
   createdAt: { type: Date, default: Date.now },
 });
+
+NotificationSchema.index({ customerId: 1, createdAt: -1 });
 
 module.exports = mongoose.model("Notification", NotificationSchema);
 

@@ -57,6 +57,10 @@ export class CustomerService {
     });
   }
 
+  markAllNotificationsRead(customerId: string): Observable<{ success: boolean }> {
+    return this.http.post<{ success: boolean }>(`${this.baseUrl}/${customerId}/notifications/read-all`, {});
+  }
+
   markNotificationRead(
     customerId: string,
     notificationId: string

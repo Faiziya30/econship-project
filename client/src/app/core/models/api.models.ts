@@ -43,14 +43,26 @@ export interface OrderRecord {
   orderNumber?: string;
   total?: number;
   customerId?: string;
+  merchantId?: string | { storeName?: string; slug?: string };
   items?: OrderItem[];
   amount?: number;
   status?: string;
   paymentOption?: PaymentOption | string;
   createdAt?: string;
   returnReason?: string;
+  returnPhotos?: string[];
+  trackingId?: string;
+  statusHistory?: Array<{ status: string; at: string; note?: string }>;
+  lateFeeApplied?: number;
   returnStatus?: string;
-  creditSnapshot?: { score?: number; level?: string; reasons?: string[] };
+  creditSnapshot?: {
+    score?: number;
+    level?: string;
+    decision?: 'auto_approve' | 'manual_review' | 'deposit_required' | 'decline';
+    reasons?: DecisionReason[];
+    reservedCredit?: number;
+    creditOutstanding?: number;
+  };
   [key: string]: unknown;
 }
 
@@ -61,6 +73,46 @@ export interface OrderItem {
   image?: string;
   price: number;
   qty: number;
+}
+
+export interface DeliveryAddress {
+  _id?: string;
+  label: string;
+  recipient: string;
+  phone: string;
+  line1: string;
+  line2?: string;
+  city: string;
+  state: string;
+  postalCode: string;
+  isDefault?: boolean;
+}
+
+export interface CheckoutPricing {
+  subtotal: number;
+  discount: number;
+  shipping: number;
+  tax: number;
+  total: number;
+}
+
+export interface PaymentIntentRecord {
+  _id: string;
+  orderGroupId: string;
+  amount: number;
+  status: 'requires_payment' | 'processing' | 'succeeded' | 'failed';
+  method: 'card' | 'upi' | 'netbanking';
+  failureReason?: string;
+  expiresAt: string;
+}
+
+export interface CheckoutResponse {
+  success: boolean;
+  parentCheckoutId: string;
+  order: OrderRecord;
+  orders: OrderRecord[];
+  paymentIntent?: PaymentIntentRecord | null;
+  pricing: CheckoutPricing;
 }
 
 export interface BoosterTask {
@@ -77,9 +129,12 @@ export interface BoosterTask {
 
 export interface InstallmentPlan {
   _id: string;
+  type?: string;
+  dueDate?: string;
   orderId?: string;
   amount?: number;
   totalAmount?: number;
+  lateFeeApplied?: number;
   installmentAmount?: number;
   count?: number;
   status?: string;
@@ -93,6 +148,8 @@ export interface Installment {
   dueDate?: string;
   status?: string;
   paidAt?: string;
+  late?: boolean;
+  lateFee?: number;
   index?: number;
 }
 
@@ -128,14 +185,18 @@ export interface RealtimeScoreRequest {
   paymentOption: PaymentOption;
   installmentConfig?: { count: number };
   payLaterDays?: number;
+  couponCode?: string;
 }
 
 export interface RealtimeScoreResponse {
   approved: boolean;
+  decision?: 'auto_approve' | 'manual_review' | 'deposit_required' | 'decline';
   score: number;
   level?: string;
-  reasons?: Array<string | { feature?: string; text?: string }>;
+  reasons?: Array<string | DecisionReason>;
   plan?: InstallmentPreview | null;
+  pricing?: CheckoutPricing;
+  coupon?: { code: string; discount: number } | null;
   merchantDecisions?: MerchantPaymentDecision[];
 }
 
@@ -146,6 +207,17 @@ export interface MerchantPaymentDecision {
   total: number;
   eligible: boolean;
   minimumScore: number;
+  decision?: 'auto_approve' | 'manual_review' | 'deposit_required' | 'decline';
+  reasons?: DecisionReason[];
+  requiredDeposit?: number;
+  maxEligibleAmount?: number;
+  alternatives?: Array<{ paymentOption: string; label: string }>;
+}
+
+export interface DecisionReason {
+  code: string;
+  message: string;
+  severity: string;
 }
 
 export interface InstallmentPreview {
@@ -164,6 +236,26 @@ export interface MerchantDashboardResponse {
   buckets?: { lowRisk?: number; mediumRisk?: number; highRisk?: number };
 }
 
+export interface MerchantCreditPolicy {
+  minScorePayLater: number;
+  minScoreInstallment: number;
+  autoAcceptAboveScore: number | null;
+  requireDepositBelowScore: number | null;
+  maxOrderValueForBNPL: number;
+  payLaterEnabled: boolean;
+  installmentEnabled: boolean;
+}
+
+export interface PolicySimulationRates {
+  total: number;
+  autoApprovalRate: number;
+  manualReviewRate: number;
+  depositRequiredRate: number;
+  declineRate: number;
+  estimatedDefaultRisk: number;
+  decisions: Record<string, number>;
+}
+
 export interface MerchantCustomer {
   _id?: string;
   id?: string;
@@ -172,6 +264,11 @@ export interface MerchantCustomer {
   email?: string;
   lastScore?: number;
   lastLevel?: string;
+  tag?: 'Trusted' | 'Watch' | 'Blocked';
+  notes?: string;
+  blocked?: boolean;
+  orderCount?: number;
+  lifetimeValue?: number;
   [key: string]: unknown;
 }
 
@@ -197,6 +294,8 @@ export interface AdminUser {
   lastScore?: number;
   lastScoreAt?: string;
   activePlans?: number;
+  isActive?: boolean;
+  suspensionReason?: string;
 }
 
 export interface AdminUsersResponse {

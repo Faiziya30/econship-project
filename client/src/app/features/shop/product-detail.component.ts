@@ -1,15 +1,17 @@
 import { CommonModule, CurrencyPipe, DecimalPipe } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { CatalogProduct } from '../../data/products';
+import { CatalogProduct } from '../../core/models/product.models';
 import { ProductDetail, ProductReview, ProductService } from '../../core/services/product.service';
 import { CartService } from '../../core/services/cart.service';
+import { AuthService } from '../../core/services/auth.service';
 import { errorMessage } from '../../core/utils/error-message';
 
 @Component({
   selector: 'app-product-detail',
   standalone: true,
-  imports: [CommonModule, CurrencyPipe, DecimalPipe, RouterLink],
+  imports: [CommonModule, CurrencyPipe, DecimalPipe, FormsModule, RouterLink],
   template: `
     <div class="shop-page product-detail-page">
       <header class="shop-header">
@@ -48,6 +50,7 @@ import { errorMessage } from '../../core/utils/error-message';
               <p *ngIf="deliveryMessage" role="status">{{ deliveryMessage }}</p>
             </div>
             <div class="detail-actions">
+              <button *ngIf="item.stock === 0" class="button button-outline" type="button" [disabled]="stockAlertBusy" (click)="subscribeStock(item)">{{ stockAlertBusy ? 'Saving?' : stockAlertSent ? 'Notify me saved' : 'Notify me when available' }}</button>
               <button class="button button-green" type="button" [disabled]="!item.stock" (click)="addToCart(item)">Add to bag</button>
               <button class="button button-outline" type="button" (click)="toggleWishlist(item)" [attr.aria-pressed]="wishlisted">{{ wishlisted ? '♥ Saved' : '♡ Save' }}</button>
             </div>
@@ -104,11 +107,17 @@ export class ProductDetailComponent implements OnInit {
   reviewsLoading = false;
   zoomed = false;
   wishlisted = false;
+  stockAlertBusy = false;
+  stockAlertSent = false;
+  reviewBusy = false;
+  reviewMessage = '';
+  reviewDraft = { rating: 5, title: '', body: '', photo: '' };
 
   constructor(
     private readonly route: ActivatedRoute,
     private readonly products: ProductService,
     readonly cart: CartService,
+    readonly auth: AuthService,
     private readonly changeDetector: ChangeDetectorRef
   ) {}
 
@@ -136,6 +145,34 @@ export class ProductDetailComponent implements OnInit {
     this.cart.add(product);
   }
 
+  subscribeStock(product: CatalogProduct): void {
+    if (!this.auth.customerId()) { this.reviewMessage = 'Sign in as a customer to get a restock notification.'; return; }
+    this.stockAlertBusy = true;
+    this.products.stockAlert(product.id).subscribe({
+      next: () => { this.stockAlertBusy = false; this.stockAlertSent = true; },
+      error: (error: unknown) => { this.stockAlertBusy = false; this.reviewMessage = errorMessage(error, 'Could not save your restock alert.'); }
+    });
+  }
+
+  submitReview(): void {
+    if (!this.product) return;
+    this.reviewBusy = true; this.reviewMessage = '';
+    this.products.submitReview(this.product.id, {
+      rating: Number(this.reviewDraft.rating), title: this.reviewDraft.title.trim(), body: this.reviewDraft.body.trim(),
+      photos: this.reviewDraft.photo.trim() ? [this.reviewDraft.photo.trim()] : []
+    }).subscribe({
+      next: () => { this.reviewBusy = false; this.reviewMessage = 'Thank you for sharing a verified-purchase review.'; this.reviewDraft = { rating: 5, title: '', body: '', photo: '' }; this.loadReviews(this.product!.id); },
+      error: (error: unknown) => { this.reviewBusy = false; this.reviewMessage = errorMessage(error, 'A delivered order is required to review this item.'); }
+    });
+  }
+
+  markHelpful(review: ProductReview): void {
+    this.products.helpfulReview(review._id).subscribe({
+      next: (result) => { review.helpful = result.helpful; },
+      error: (error: unknown) => { this.reviewMessage = errorMessage(error, 'Could not record your vote.'); }
+    });
+  }
+
   toggleWishlist(product: CatalogProduct): void {
     const key = 'tradetrust.wishlist';
     const saved = new Set<string>();
@@ -148,6 +185,10 @@ export class ProductDetailComponent implements OnInit {
     this.wishlisted = !this.wishlisted;
     if (this.wishlisted) saved.add(product.id); else saved.delete(product.id);
     localStorage.setItem(key, JSON.stringify([...saved]));
+    if (this.auth.customerId()) {
+      const request = this.wishlisted ? this.products.saveWishlist(product.id) : this.products.removeWishlist(product.id);
+      request.subscribe({ error: (error: unknown) => { this.error = errorMessage(error, 'Could not update your wishlist.'); } });
+    }
   }
 
   private loadProduct(slug: string): void {
@@ -159,6 +200,7 @@ export class ProductDetailComponent implements OnInit {
         this.selectedImage = product.images[0] || product.imageUrl;
         this.loading = false;
         this.wishlisted = this.readWishlist().includes(product.id);
+        if (this.auth.customerId()) this.products.wishlist().subscribe({ next: (saved) => { this.wishlisted = saved.products.some((entry) => entry._id === product.id); this.changeDetector.markForCheck(); } });
         this.loadReviews(product.id);
         this.products.search({ category: product.category, sort: 'rating', limit: 4 }).subscribe({
           next: (result) => {

@@ -2,7 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { CatalogProduct } from '../../data/products';
+import { CatalogProduct } from '../models/product.models';
 
 export interface ProductSearch {
   q?: string;
@@ -28,6 +28,8 @@ export interface ProductReview {
   body?: string;
   verifiedPurchase: boolean;
   createdAt: string;
+  photos?: string[];
+  helpful?: number;
 }
 
 export interface ProductDetail extends CatalogProduct {
@@ -119,6 +121,50 @@ export class ProductService {
         reviews: []
       }))
     );
+  }
+
+  suggestions(query: string): Observable<Array<{ text: string; slug: string; inStock: boolean }>> {
+    return this.http.get<{ suggestions: Array<{ text: string; slug: string; inStock: boolean }> }>(
+      `${this.baseUrl}/suggestions`, { params: { q: query } }
+    ).pipe(map((response) => response.suggestions));
+  }
+
+  recordSearch(query: string): Observable<{ success: boolean }> {
+    return this.http.post<{ success: boolean }>(`${environment.apiUrl}/searches`, { query });
+  }
+
+  recentSearches(): Observable<string[]> {
+    return this.http.get<{ searches: Array<{ query: string }> }>(`${environment.apiUrl}/searches/recent`)
+      .pipe(map((response) => response.searches.map((item) => item.query)));
+  }
+
+  trendingSearches(): Observable<string[]> {
+    return this.http.get<{ searches: Array<{ query: string }> }>(`${environment.apiUrl}/searches/trending`)
+      .pipe(map((response) => response.searches.map((item) => item.query)));
+  }
+
+  wishlist(): Observable<{ products: ApiProduct[] }> {
+    return this.http.get<{ products: ApiProduct[] }>(`${environment.apiUrl}/wishlist`);
+  }
+
+  saveWishlist(productId: string): Observable<{ success: boolean }> {
+    return this.http.post<{ success: boolean }>(`${environment.apiUrl}/wishlist`, { productId });
+  }
+
+  removeWishlist(productId: string): Observable<{ success: boolean }> {
+    return this.http.delete<{ success: boolean }>(`${environment.apiUrl}/wishlist/${encodeURIComponent(productId)}`);
+  }
+
+  stockAlert(productId: string): Observable<{ success: boolean }> {
+    return this.http.post<{ success: boolean }>(`${this.baseUrl}/${encodeURIComponent(productId)}/stock-alert`, {});
+  }
+
+  submitReview(productId: string, review: { rating: number; title: string; body: string; photos: string[] }): Observable<{ success: boolean; review: ProductReview }> {
+    return this.http.post<{ success: boolean; review: ProductReview }>(`${this.baseUrl}/${encodeURIComponent(productId)}/reviews`, review);
+  }
+
+  helpfulReview(reviewId: string): Observable<{ success: boolean; helpful: number; voted: boolean }> {
+    return this.http.post<{ success: boolean; helpful: number; voted: boolean }>(`${environment.apiUrl}/reviews/${encodeURIComponent(reviewId)}/helpful`, {});
   }
 
   reviews(productId: string, page = 1): Observable<{ reviews: ProductReview[]; pagination: ProductPage['pagination'] }> {

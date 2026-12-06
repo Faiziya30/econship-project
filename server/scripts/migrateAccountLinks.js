@@ -1,8 +1,6 @@
 const Customer = require("../models/Customer");
 const Merchant = require("../models/Merchant");
-const Order = require("../models/Order");
 const User = require("../models/User");
-const { DEFAULT_MERCHANT_ID } = require("../config/constants");
 const { emailPattern } = require("../lib/identity");
 const { uniqueStoreSlug } = require("../lib/storeSlug");
 
@@ -43,10 +41,6 @@ async function migrateAccountLinks() {
       await merchant.save();
       counts.merchantsLinked += 1;
       if (isDefaultStore) {
-        await Order.updateMany(
-          { merchantId: DEFAULT_MERCHANT_ID },
-          { $set: { merchantId: String(merchant._id) } }
-        );
         counts.defaultStoreAssigned += 1;
       }
     } else if (merchant.userId && String(merchant.userId) !== String(user._id)) {
@@ -67,10 +61,6 @@ async function migrateAccountLinks() {
       }
       if (!merchant.isDefaultStore && !(await Merchant.exists({ isDefaultStore: true }))) {
         merchant.isDefaultStore = true;
-        await Order.updateMany(
-          { merchantId: DEFAULT_MERCHANT_ID },
-          { $set: { merchantId: String(merchant._id) } }
-        );
         counts.defaultStoreAssigned += 1;
         changed = true;
       }

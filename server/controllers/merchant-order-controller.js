@@ -9,6 +9,7 @@ const AuditLog = require("../models/AuditLog");
 const { createInstallmentPlan } = require("../lib/installmentEngine");
 const { pushNotification } = require("../lib/notifications");
 const { updateScore } = require("../lib/scoringEngine");
+const { releaseReservedCredit } = require("../lib/creditLimit");
 
 function requestError(message, status = 400) {
   const error = new Error(message);
@@ -107,6 +108,34 @@ exports.listOrders = async (req, res) => {
   return res.json({ success: true, orders, pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
 };
 
+exports.getOrderDetail = async (req, res) => {
+  const order = await Order.findOne({ _id: req.params.id, merchantId: req.user.merchantId }).lean();
+  if (!order) throw requestError("Order not found", 404);
+  const [customer, scoreEvents, previousOrders] = await Promise.all([
+    Customer.findById(order.customerId).select("name email returnRate paymentSuccessRate creditLimit availableCredit lastScore").lean(),
+    ScoringEvent.find({ customerId: order.customerId }).sort({ createdAt: -1 }).limit(5).lean(),
+    Order.find({ customerId: order.customerId, merchantId: req.user.merchantId, _id: { $ne: order._id } }).sort({ createdAt: -1 }).limit(5).lean(),
+  ]);
+  const recommendation = order.creditSnapshot?.decision || (order.status === "awaiting_review" ? "manual_review" : "auto_approve");
+  return res.json({
+    success: true,
+    order,
+    creditPanel: {
+      customer,
+      score: order.creditSnapshot?.score ?? customer?.lastScore ?? 50,
+      level: order.creditSnapshot?.level ?? "Medium",
+      creditLimit: customer?.creditLimit ?? order.creditSnapshot?.creditLimit ?? 0,
+      availableCredit: customer?.availableCredit ?? 0,
+      onTimePaymentRate: customer?.paymentSuccessRate ?? 1,
+      returnRate: customer?.returnRate ?? 0,
+      scoreEvents,
+      previousOrders,
+      reasons: order.creditSnapshot?.reasons || [],
+      recommendation,
+    },
+  });
+};
+
 exports.transition = async (req, res) => {
   const { action } = req.params;
   const order = await findOwnedOrder(req);
@@ -169,6 +198,7 @@ exports.transition = async (req, res) => {
   }
   if (action === "deliver") order.estimatedDelivery = new Date();
   await order.save();
+  if (action === "reject") await releaseReservedCredit(order._id);
   await AuditLog.create({
     actorId: userId,
     actorRole: "merchant",

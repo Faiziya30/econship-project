@@ -19,7 +19,7 @@ const MerchantSchema = new mongoose.Schema(
     description: { type: String, trim: true, maxlength: 3000, default: "" },
     city: { type: String, trim: true, default: "" },
     gstin: { type: String, trim: true, uppercase: true },
-    status: { type: String, enum: ["pending", "approved", "suspended"], default: "pending" },
+    status: { type: String, enum: ["pending", "approved", "suspended", "rejected"], default: "pending" },
     rating: { type: Number, min: 0, max: 5, default: 0 },
     payLaterEnabled: { type: Boolean, default: true },
     installmentEnabled: { type: Boolean, default: true },

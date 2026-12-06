@@ -14,7 +14,7 @@ async function merchantHasCustomerOrder(merchantId, customerId) {
 
 exports.getDashboard = async (req, res) => {
   try {
-    const merchantId = req.params.merchantId; // allow string ids like "demo-store"
+    const merchantId = req.params.merchantId;
     logger.debug({ merchantId }, 'getDashboard: fetching data for merchant');
 
     // find distinct customerIds who ordered from this merchant

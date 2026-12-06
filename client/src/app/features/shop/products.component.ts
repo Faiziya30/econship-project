@@ -12,7 +12,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { CartService } from '../../core/services/cart.service';
 import { CustomerService } from '../../core/services/customer.service';
 import { errorMessage } from '../../core/utils/error-message';
-import { CatalogProduct } from '../../data/products';
+import { CatalogProduct } from '../../core/models/product.models';
 import { ProductService } from '../../core/services/product.service';
 
 const PAGE_SIZE = 12;
@@ -49,6 +49,11 @@ const PAGE_SIZE = 12;
               <svg class="icon" aria-hidden="true"><use href="#icon-search" /></svg>
               <input type="search" [ngModel]="searchQuery" (ngModelChange)="searchQuery = $event; scheduleSearch()" placeholder="Search the collection" aria-label="Search products" />
             </label>
+            <div class="search-assist" *ngIf="searchSuggestions.length || recentSearches.length || trendingSearches.length">
+              <a *ngFor="let suggestion of searchSuggestions" [routerLink]="['/products', suggestion.slug]">{{ suggestion.text }}<small *ngIf="!suggestion.inStock"> ? out of stock</small></a>
+              <button *ngFor="let query of recentSearches" type="button" (click)="selectSearch(query)">Recent: {{ query }}</button>
+              <button *ngFor="let query of trendingSearches" type="button" (click)="selectSearch(query)">Trending: {{ query }}</button>
+            </div>
           </div>
           <div class="catalog-controls">
             <div class="category-filters" aria-label="Filter products by category">
@@ -177,6 +182,9 @@ export class ProductsComponent implements OnInit, OnDestroy {
   readonly catalogMaximum = 100000;
   selectedCategory = 'All';
   searchQuery = '';
+  searchSuggestions: Array<{ text: string; slug: string; inStock: boolean }> = [];
+  recentSearches: string[] = [];
+  trendingSearches: string[] = [];
   sortBy = 'featured';
   minimumPrice = this.catalogMinimum;
   maximumPrice = this.catalogMaximum;
@@ -209,9 +217,14 @@ export class ProductsComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.loadCategories();
     this.loadProducts();
+    this.productService.trendingSearches().subscribe({ next: (queries) => { this.trendingSearches = queries.slice(0, 5); } });
 
     const customerId = this.auth.customerId();
     if (!customerId) return;
+    this.productService.wishlist().subscribe({
+      next: (response) => { this.wishlistedIds.clear(); response.products.forEach((product) => this.wishlistedIds.add(product._id)); localStorage.setItem('tradetrust.wishlist', JSON.stringify([...this.wishlistedIds])); this.changeDetector.markForCheck(); }
+    });
+    this.productService.recentSearches().subscribe({ next: (queries) => { this.recentSearches = queries.slice(0, 5); } });
     this.scoreLoading = true;
     this.customers.profile(customerId).subscribe({
       next: (profile) => {
@@ -286,8 +299,16 @@ export class ProductsComponent implements OnInit, OnDestroy {
 
   scheduleSearch(): void {
     if (this.searchTimer) clearTimeout(this.searchTimer);
-    this.searchTimer = setTimeout(() => this.applyFilters(), 300);
+    const query = this.searchQuery.trim();
+    if (query.length >= 2) this.productService.suggestions(query).subscribe({ next: (items) => { this.searchSuggestions = items; this.changeDetector.markForCheck(); } });
+    else this.searchSuggestions = [];
+    this.searchTimer = setTimeout(() => {
+      this.applyFilters();
+      if (query.length >= 2 && this.auth.customerId()) this.productService.recordSearch(query).subscribe({ next: () => this.productService.recentSearches().subscribe((items) => this.recentSearches = items.slice(0, 5)) });
+    }, 300);
   }
+
+  selectSearch(query: string): void { this.searchQuery = query; this.searchSuggestions = []; this.scheduleSearch(); }
 
   setPage(page: number): void {
     if (page < 1 || page > this.pageCount || page === this.currentPage) return;
@@ -360,6 +381,10 @@ export class ProductsComponent implements OnInit, OnDestroy {
     if (this.wishlistedIds.has(product.id)) this.wishlistedIds.delete(product.id);
     else this.wishlistedIds.add(product.id);
     localStorage.setItem('tradetrust.wishlist', JSON.stringify([...this.wishlistedIds]));
+    if (this.auth.customerId()) {
+      const request = this.wishlistedIds.has(product.id) ? this.productService.saveWishlist(product.id) : this.productService.removeWishlist(product.id);
+      request.subscribe({ error: (error: unknown) => { this.catalogError = errorMessage(error, 'Could not update the wishlist.'); } });
+    }
   }
 
   meetsScoreGuide(product: CatalogProduct): boolean {

@@ -3,10 +3,9 @@ const User = require("../models/User");
 const Customer = require("../models/Customer");
 const Merchant = require("../models/Merchant");
 const Score = require("../models/Score");
-const Order = require("../models/Order");
 const { calculateScore } = require("../lib/scoringEngine");
 const logger = require("../middleware/logger");
-const { DEFAULT_MERCHANT_ID, JWT_SECRET } = require("../config/constants");
+const { JWT_SECRET } = require("../config/constants");
 const { emailPattern } = require("../lib/identity");
 const { uniqueStoreSlug } = require("../lib/storeSlug");
 
@@ -54,7 +53,6 @@ async function findOrLinkMerchant(user) {
       storeName,
       slug: await uniqueStoreSlug(storeName),
     });
-    if (isDefaultStore) await migrateDefaultStoreOrders(merchant);
   } else if (merchant.userId && String(merchant.userId) !== String(user._id)) {
     throw new Error("Merchant profile is linked to a different account");
   } else if (!merchant.userId) {
@@ -67,18 +65,10 @@ async function findOrLinkMerchant(user) {
     await merchant.save();
   }
   if (!merchant.isDefaultStore && !(await Merchant.exists({ isDefaultStore: true }))) {
-    await migrateDefaultStoreOrders(merchant);
+    merchant.isDefaultStore = true;
+    await merchant.save();
   }
   return merchant;
-}
-
-async function migrateDefaultStoreOrders(merchant) {
-  merchant.isDefaultStore = true;
-  await merchant.save();
-  await Order.updateMany(
-    { merchantId: DEFAULT_MERCHANT_ID },
-    { $set: { merchantId: String(merchant._id) } }
-  );
 }
 
 async function signUp(req, res, next) {
@@ -136,7 +126,6 @@ async function signUp(req, res, next) {
           storeName,
           slug: await uniqueStoreSlug(storeName),
         });
-        if (isDefaultStore) await migrateDefaultStoreOrders(merchant);
       }
     } catch (error) {
       if (customer) {
@@ -175,6 +164,8 @@ async function login(req, res, next) {
     if (!user || !(await user.validatePassword(req.body.password))) {
       return res.status(401).json({ message: "Invalid credentials" });
     }
+
+    if (user.isActive === false) return res.status(403).json({ message: "Account suspended" });
 
     const customer = user.role === "customer" ? await findOrLinkCustomer(user) : null;
     const merchant = user.role === "merchant" ? await findOrLinkMerchant(user) : null;

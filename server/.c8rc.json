@@ -1,0 +1,8 @@
+﻿{
+  "all": true,
+  "extension": [".js"],
+  "include": ["controllers/**/*.js", "lib/**/*.js", "services/**/*.js", "middleware/**/*.js"],
+  "exclude": ["tests/**", "scripts/**", "node_modules/**", "**/*.test.js"],
+  "reporter": ["text", "lcov"],
+  "reportsDirectory": "coverage"
+}

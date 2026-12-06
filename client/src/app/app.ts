@@ -1,10 +1,11 @@
 import { Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { ThemeService } from './core/services/theme.service';
+import { DemoPanelComponent } from './features/demo/demo-panel.component';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet],
+  imports: [RouterOutlet, DemoPanelComponent],
   template: `
     <svg class="icon-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
       <symbol id="icon-arrow-up-right" viewBox="0 0 24 24"><path d="M7 17 17 7M7 7h10v10" /></symbol>
@@ -45,6 +46,7 @@ import { ThemeService } from './core/services/theme.service';
       <symbol id="icon-store" viewBox="0 0 24 24"><path d="m3 9 1-6h16l1 6M5 9v12h14V9M9 21v-7h6v7M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0" /></symbol>
     </svg>
     <router-outlet />
+    <app-demo-panel />
     <button class="theme-toggle" type="button" [attr.aria-label]="darkMode() ? 'Switch to light mode' : 'Switch to dark mode'" [attr.title]="darkMode() ? 'Switch to light mode' : 'Switch to dark mode'" (click)="toggleTheme()">
       <svg class="icon" aria-hidden="true"><use [attr.href]="darkMode() ? '#icon-sun' : '#icon-moon'" /></svg>
     </button>

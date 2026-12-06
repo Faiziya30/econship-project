@@ -1,7 +1,7 @@
 import { CommonModule, CurrencyPipe } from '@angular/common';
 import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { CatalogProduct } from '../../data/products';
+import { CatalogProduct } from '../../core/models/product.models';
 import { MerchantProductInput, ProductService } from '../../core/services/product.service';
 import { errorMessage } from '../../core/utils/error-message';
 

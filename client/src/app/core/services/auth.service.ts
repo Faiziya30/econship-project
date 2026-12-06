@@ -43,6 +43,10 @@ export class AuthService {
     return roles.includes(this.user()?.role ?? '');
   }
 
+  useSession(response: AuthResponse): void {
+    this.saveSession(response);
+  }
+
   logout(): void {
     localStorage.removeItem(SESSION_KEY);
     this.sessionState.set(null);

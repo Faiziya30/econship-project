@@ -24,9 +24,32 @@ router.post(
   })
 );
 
+router.get("/overview", auth("admin"), asyncHandler(adminController.overview));
 router.get("/users", auth("admin"), asyncHandler(adminController.listUsers));
+router.patch("/users/:userId/status", auth("admin"), validate({
+  params: Joi.object({ userId: Joi.string().hex().length(24).required() }),
+  body: Joi.object({ action: Joi.string().valid("suspend", "reactivate").required(), reason: Joi.string().max(1000).allow("").default("") }),
+}), asyncHandler(adminController.updateUserStatus));
 router.get("/users/:userId", auth("admin"), asyncHandler(adminController.getUserDetail));
 router.get("/merchants", auth("admin"), asyncHandler(adminController.listMerchants));
+router.get("/orders", auth("admin"), asyncHandler(adminController.listOrders));
+router.patch("/orders/:orderId/cancel", auth("admin"), validate({
+  params: Joi.object({ orderId: Joi.string().hex().length(24).required() }),
+  body: Joi.object({ note: Joi.string().min(3).max(1000).required() }),
+}), asyncHandler(adminController.cancelOrder));
+router.get("/risk/activities", auth("admin"), asyncHandler(adminController.listRiskActivities));
+router.patch("/risk/activities/:activityId", auth("admin"), validate({
+  params: Joi.object({ activityId: Joi.string().hex().length(24).required() }),
+  body: Joi.object({ action: Joi.string().valid("resolve", "escalate").required(), note: Joi.string().max(1000).allow("").default("") }),
+}), asyncHandler(adminController.updateRiskActivity));
+router.get("/audit-logs", auth("admin"), asyncHandler(adminController.listAuditLogs));
+router.get("/settings", auth("admin"), asyncHandler(adminController.getSettings));
+router.put("/settings", auth("admin"), validate({
+  body: Joi.object({
+    creditTiers: Joi.array().items(Joi.object({ minScore: Joi.number().integer().min(0).max(100).required(), limit: Joi.number().min(0).required() })).min(1).max(20).required(),
+    fees: Joi.object({ payLaterRate: Joi.number().min(0).max(100).required(), installmentRate: Joi.number().min(0).max(100).required(), lateFeeRate: Joi.number().min(0).max(100).required() }).required(),
+  }),
+}), asyncHandler(adminController.updateSettings));
 router.patch(
   "/merchants/:merchantId/review",
   auth("admin"),

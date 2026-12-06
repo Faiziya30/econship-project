@@ -1,0 +1,72 @@
+name: TradeTrust CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 }).ok'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      MONGO_URI: mongodb://127.0.0.1:27017/tradetrust_ci
+      JWT_SECRET: ci-only-tradetrust-test-secret-at-least-32-characters
+      ADMIN_EMAIL: admin@tradetrust.example
+      ADMIN_PASSWORD: CI-Only-Admin-Password-2026
+      DEMO_MODE: 'true'
+      CLIENT_URLS: http://127.0.0.1:4200
+      LOG_LEVEL: fatal
+      E2E_API_URL: http://127.0.0.1:5000/api
+      DEMO_PASSWORD: TradeTrustDemo!2026
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            client/package-lock.json
+      - name: Install server dependencies
+        run: npm ci --prefix server
+      - name: Server syntax and tests
+        run: |
+          find server -path 'server/node_modules' -prune -o -name '*.js' -print0 | xargs -0 -n1 node --check
+          npm test --prefix server
+      - name: Install client dependencies
+        run: npm ci --prefix client
+      - name: Angular unit tests
+        run: npm test --prefix client
+      - name: Angular production build
+        run: npm run build --prefix client
+      - name: Install Playwright Chromium
+        working-directory: client
+        run: npx playwright install --with-deps chromium
+      - name: Seed isolated e2e database
+        run: npm run seed --prefix server
+      - name: Start backend for e2e
+        run: |
+          npm start --prefix server > server-e2e.log 2>&1 &
+          echo $! > server-e2e.pid
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:5000/api/health; then exit 0; fi
+            sleep 2
+          done
+          cat server-e2e.log
+          exit 1
+      - name: Run browser lifecycle smoke test
+        run: npm run e2e --prefix client
+      - name: Clean e2e process files
+        if: always()
+        run: rm -f server-e2e.log server-e2e.pid

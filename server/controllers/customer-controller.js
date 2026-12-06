@@ -13,7 +13,26 @@ const {
 const { pushNotification } = require("../lib/notifications");
 const { calculateScore } = require("../lib/scoringEngine");
 const aiAdapter = require("../lib/aiAdapter");
+const { synchronizeCreditLimit } = require("../lib/creditLimit");
 const logger = require('../middleware/logger');
+
+exports.getCredit = async (req, res) => {
+  const customerId = req.user?.customerId;
+  if (!customerId) return res.status(403).json({ message: "No customer profile attached" });
+  const customer = await Customer.findById(customerId);
+  if (!customer) return res.status(404).json({ message: "Customer not found" });
+  const latestScore = await Score.findOne({ customerId }).sort({ createdAt: -1 }).select("score level");
+  const score = latestScore?.score ?? customer.lastScore ?? 50;
+  await synchronizeCreditLimit(customer, score);
+  return res.json({
+    success: true,
+    score,
+    level: latestScore?.level ?? (score >= 80 ? "High" : score >= 50 ? "Medium" : "Low"),
+    creditLimit: customer.creditLimit,
+    availableCredit: customer.availableCredit,
+    usedCredit: Math.max(0, customer.creditLimit - customer.availableCredit),
+  });
+};
 
 // getProfile unchanged but ensure we surface structured latestScore.reasons
 exports.getProfile = async (req, res) => {
@@ -224,6 +243,20 @@ exports.getInstallments = async (req, res) => {
   } catch (e) {
     res.status(500).json({ message: "Failed to fetch installments" });
   }
+};
+
+exports.listNotifications = async (req, res) => {
+  const { id } = req.params;
+  if (!requireCustomerAccess(req, res, id)) return;
+  const notifications = await Notification.find({ customerId: id }).sort({ createdAt: -1 }).limit(100).lean();
+  return res.json({ success: true, notifications: notifications.map((item) => ({ ...item, read: item.status === "read", message: item.body })) });
+};
+
+exports.markAllNotificationsRead = async (req, res) => {
+  const { id } = req.params;
+  if (!requireCustomerAccess(req, res, id)) return;
+  await Notification.updateMany({ customerId: id, status: "unread" }, { $set: { status: "read", readAt: new Date() } });
+  return res.json({ success: true });
 };
 
 exports.markNotificationRead = async (req, res) => {

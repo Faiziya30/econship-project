@@ -2,7 +2,7 @@ const Joi = require('joi');
 
 const payInstallmentSchema = {
   params: Joi.object({ planId: Joi.string().required() }),
-  body: Joi.object({ index: Joi.number().integer().min(0).required() }),
+  body: Joi.object({ index: Joi.number().integer().min(0).optional() }),
 };
 
 module.exports = { payInstallmentSchema };

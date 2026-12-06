@@ -18,6 +18,8 @@ import { errorMessage } from '../../core/utils/error-message';
       <section *ngIf="!loading && !error && plans.length" class="installment-list">
         <article class="plan-card" *ngFor="let plan of plans">
           <div class="plan-overview"><div><p class="eyebrow">PLAN · {{ plan._id }}</p><h2>{{ plan.totalAmount | currency:'INR':'symbol':'1.0-0' }}</h2><span class="status-tag" [attr.data-status]="plan.status">{{ plan.status || 'active' }}</span></div><div class="plan-total"><span>PAYMENT AMOUNT</span><strong>{{ paymentAmount(plan) | currency:'INR':'symbol':'1.0-0' }}</strong><small>per scheduled payment</small></div></div>
+          <p *ngIf="(plan.lateFeeApplied || 0) > 0" class="form-error">Late fee applied: {{ plan.lateFeeApplied | currency:'INR':'symbol':'1.0-2' }}. This amount is included in the outstanding plan total.</p>
+          <p *ngIf="!(plan.lateFeeApplied || 0)" class="schedule-empty">Pay before each due date to avoid any late fee.</p>
           <div class="installment-schedule" *ngIf="schedule(plan).length; else scheduleUnavailable">
             <div class="installment-row" *ngFor="let payment of schedule(plan); let index = index" [class.paid]="isPaid(payment)">
               <span class="payment-index">{{ (index + 1).toString().padStart(2, '0') }}</span><div><b>{{ paymentLabel(payment, index) }}</b><small>{{ payment.dueDate | date:'MMM d, y' }}</small></div><strong>{{ payment.amount | currency:'INR':'symbol':'1.0-0' }}</strong><span class="payment-status">{{ payment.status || 'scheduled' }}</span>
