@@ -250,10 +250,13 @@ async function cancelOrder(req, res) {
 async function detectActivities() {
   const now = new Date();
   const day = now.toISOString().slice(0, 10);
-  const since = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+  const since = new Date(now.getTime() - 24 * 60 * 60 * 1000);
   const candidates = [];
   const failed = await PaymentIntent.aggregate([{ $match: { status: "failed", createdAt: { $gte: since } } }, { $group: { _id: "$customerId", count: { $sum: 1 } } }, { $match: { count: { $gte: 3 } } }]);
-  for (const row of failed) candidates.push({ customerId: row._id, type: "failed_payment", fingerprint: `failed_payment:${row._id}:${day}`, details: { failedPayments30d: row.count } });
+  for (const row of failed) candidates.push({ customerId: row._id, type: "failed_payment", fingerprint: `failed_payment:${row._id}:${day}`, details: { failedPayments24h: row.count } });
+  const returnSince = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  const returns = await Order.aggregate([{ $match: { returnStatus: { $in: ["requested", "approved"] }, returnRequestedAt: { $gte: returnSince } } }, { $group: { _id: "$customerId", count: { $sum: 1 } } }, { $match: { count: { $gte: 3 } } }]);
+  for (const row of returns) candidates.push({ customerId: row._id, type: "high_returns", fingerprint: `high_returns:${row._id}:${day}`, details: { returns7d: row.count } });
   const burstSince = new Date(now.getTime() - 10 * 60 * 1000);
   const bursts = await Order.aggregate([{ $match: { createdAt: { $gte: burstSince } } }, { $group: { _id: "$customerId", count: { $sum: 1 } } }, { $match: { count: { $gte: 5 } } }]);
   for (const row of bursts) candidates.push({ customerId: row._id, type: "rapid_burst", fingerprint: `rapid_burst:${row._id}:${Math.floor(now.getTime() / 600000)}`, details: { orders10m: row.count } });
