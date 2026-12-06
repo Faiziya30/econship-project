@@ -128,7 +128,7 @@ import { RouterLink } from '@angular/router';
         <div class="footer-brand-column"><a class="brand" routerLink="/"><span class="brand-mark">T</span><span>tradetrust</span></a><p>Clear credit. Confident choices.</p><span class="footer-copyright">© TradeTrust</span></div>
         <div class="footer-column"><h2>Product</h2><a routerLink="/products">Marketplace</a><a routerLink="/signup">Build your profile</a><a href="#how-it-works">How it works</a></div>
         <div class="footer-column"><h2>Company</h2><a href="#trust">Our approach</a><a routerLink="/login">Your account</a><a href="#features">What you can do</a></div>
-        <div class="footer-column"><h2>Legal</h2><span>Illustrative figures are examples, not financial advice.</span><span>Review payment terms before checkout.</span></div>
+        <div class="footer-column"><h2>Support & legal</h2><a routerLink="/faq">FAQ</a><a routerLink="/help">Help Centre</a><a routerLink="/returns">Returns</a><a routerLink="/shipping">Shipping</a><a routerLink="/terms">Terms</a><a routerLink="/privacy">Privacy</a></div>
         <form class="footer-newsletter" (submit)="keepNewsletterLocal($event)">
           <label for="newsletter-email">A note when something new lands.</label>
           <div><input id="newsletter-email" type="email" placeholder="Email address" autocomplete="email" disabled aria-describedby="newsletter-note" /><button type="submit" disabled aria-label="Newsletter signup unavailable"><svg class="icon" aria-hidden="true"><use href="#icon-arrow-up-right" /></svg></button></div>

@@ -193,6 +193,24 @@ export const routes: Routes = [
     ]
   },
   {
+    path: 'faq', loadComponent: () => import('./features/static-page.component').then(m => m.StaticPageComponent), data: { page: 'faq' }, title: 'FAQ | TradeTrust'
+  },
+  {
+    path: 'help', loadComponent: () => import('./features/static-page.component').then(m => m.StaticPageComponent), data: { page: 'help' }, title: 'Help Centre | TradeTrust'
+  },
+  {
+    path: 'terms', loadComponent: () => import('./features/static-page.component').then(m => m.StaticPageComponent), data: { page: 'terms' }, title: 'Terms | TradeTrust'
+  },
+  {
+    path: 'privacy', loadComponent: () => import('./features/static-page.component').then(m => m.StaticPageComponent), data: { page: 'privacy' }, title: 'Privacy | TradeTrust'
+  },
+  {
+    path: 'returns', loadComponent: () => import('./features/static-page.component').then(m => m.StaticPageComponent), data: { page: 'returns' }, title: 'Returns | TradeTrust'
+  },
+  {
+    path: 'shipping', loadComponent: () => import('./features/static-page.component').then(m => m.StaticPageComponent), data: { page: 'shipping' }, title: 'Shipping | TradeTrust'
+  },
+  {
     path: '404',
     loadComponent: () => import('./features/not-found.component').then((module) => module.NotFoundComponent),
     title: 'Page not found | TradeTrust'
