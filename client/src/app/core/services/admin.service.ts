@@ -47,4 +47,10 @@ export class AdminService {
   auditLogs(filters: { action?: string; resourceType?: string; from?: string; to?: string } = {}): Observable<{ logs: AdminLog[] }> { return this.http.get<{ logs: AdminLog[] }>(`${this.baseUrl}/audit-logs`, { params: this.params(filters) }); }
   settings(): Observable<{ settings: AdminSettings }> { return this.http.get<{ settings: AdminSettings }>(`${this.baseUrl}/settings`); }
   saveSettings(settings: AdminSettings): Observable<{ settings: AdminSettings }> { return this.http.put<{ settings: AdminSettings }>(`${this.baseUrl}/settings`, settings); }
+  riskDataset(): Observable<{ success: boolean; dataset: Record<string, unknown> }> { return this.http.get<{ success: boolean; dataset: Record<string, unknown> }>(`${this.baseUrl}/risk-lab/dataset`); }
+  riskMetrics(): Observable<{ success: boolean; metrics: Record<string, unknown>; threshold: number; modelVersion: string; trainingTimestamp: string }> { return this.http.get<{ success: boolean; metrics: Record<string, unknown>; threshold: number; modelVersion: string; trainingTimestamp: string }>(`${this.baseUrl}/risk-lab/metrics`); }
+  riskModelInfo(): Observable<{ success: boolean; modelInfo: { modelVersion: string|null; trainingTimestamp: string|null; featureSchema: string[]; threshold: number|null; trainingStatus: string } }> { return this.http.get<any>(`${this.baseUrl}/risk-lab/model-info`); }
+  trainRiskModel(): Observable<{ success: boolean; trainingStatus: Record<string, unknown> }> { return this.http.post<{ success: boolean; trainingStatus: Record<string, unknown> }>(`${this.baseUrl}/risk-lab/train`, {}); }
+  riskTrainingStatus(): Observable<{ success: boolean; trainingStatus: Record<string, unknown> }> { return this.http.get<{ success: boolean; trainingStatus: Record<string, unknown> }>(`${this.baseUrl}/risk-lab/training-status`); }
+  riskPredict(values: Record<string, number>): Observable<{ success: boolean; prediction: Record<string, unknown> }> { return this.http.post<{ success: boolean; prediction: Record<string, unknown> }>(`${this.baseUrl}/risk-lab/predict`, values); }
 }

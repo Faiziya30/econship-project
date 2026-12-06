@@ -183,6 +183,14 @@ export const routes: Routes = [
         ]
       },
       {
+        path: 'admin/risk-lab',
+        loadComponent: () =>
+          import('./features/admin/risk-lab.component').then((module) => module.RiskLabComponent),
+        canActivate: [roleGuard],
+        data: { roles: ['admin'] },
+        title: 'Credit Risk Lab | TradeTrust'
+      },
+      {
         path: 'admin',
         loadComponent: () =>
           import('./features/admin/admin-dashboard.component').then((module) => module.AdminDashboardComponent),

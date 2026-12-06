@@ -9,6 +9,7 @@
     "create-admin": "node scripts/createAdmin.js",
     "seed": "node scripts/seed.js",
     "migrate:order-references": "node scripts/migrateOrderReferences.js",
+    "train:risk-model": "node scripts/trainRiskModel.js",
     "test:coverage": "c8 --reporter=text --reporter=lcov mocha \"tests/**/*.test.js\" --exit"
   },
   "keywords": [],
@@ -30,7 +31,8 @@
     "mongoose": "^8.19.2",
     "pdfkit": "^0.21.0",
     "pino": "^8.14.0",
-    "socket.io": "^4.7.5"
+    "socket.io": "^4.7.5",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "c8": "^12.0.0",

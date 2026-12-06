@@ -24,7 +24,15 @@ router.post(
   })
 );
 
+const riskLabController = require("../controllers/riskLab-controller");
+
 router.get("/overview", auth("admin"), asyncHandler(adminController.overview));
+router.get("/risk-lab/dataset", auth("admin"), asyncHandler(riskLabController.dataset));
+router.get("/risk-lab/metrics", auth("admin"), asyncHandler(riskLabController.metrics));
+router.get("/risk-lab/model-info", auth("admin"), asyncHandler(riskLabController.modelInfo));
+router.get("/risk-lab/training-status", auth("admin"), asyncHandler(riskLabController.trainingStatus));
+router.post("/risk-lab/train", auth("admin"), asyncHandler(riskLabController.train));
+router.post("/risk-lab/predict", auth("admin"), asyncHandler(riskLabController.predict));
 router.get("/users", auth("admin"), asyncHandler(adminController.listUsers));
 router.patch("/users/:userId/status", auth("admin"), validate({
   params: Joi.object({ userId: Joi.string().hex().length(24).required() }),

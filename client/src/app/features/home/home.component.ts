@@ -129,11 +129,7 @@ import { RouterLink } from '@angular/router';
         <div class="footer-column"><h2>Product</h2><a routerLink="/products">Marketplace</a><a routerLink="/signup">Build your profile</a><a href="#how-it-works">How it works</a></div>
         <div class="footer-column"><h2>Company</h2><a href="#trust">Our approach</a><a routerLink="/login">Your account</a><a href="#features">What you can do</a></div>
         <div class="footer-column"><h2>Support & legal</h2><a routerLink="/faq">FAQ</a><a routerLink="/help">Help Centre</a><a routerLink="/returns">Returns</a><a routerLink="/shipping">Shipping</a><a routerLink="/terms">Terms</a><a routerLink="/privacy">Privacy</a></div>
-        <form class="footer-newsletter" (submit)="keepNewsletterLocal($event)">
-          <label for="newsletter-email">A note when something new lands.</label>
-          <div><input id="newsletter-email" type="email" placeholder="Email address" autocomplete="email" disabled aria-describedby="newsletter-note" /><button type="submit" disabled aria-label="Newsletter signup unavailable"><svg class="icon" aria-hidden="true"><use href="#icon-arrow-up-right" /></svg></button></div>
-          <small id="newsletter-note">Newsletter signup is not connected yet.</small>
-        </form>
+        <div class="footer-note"><b>Built for transparent credit decisions</b><small>Demo data and payment flows only.</small></div>
       </footer>
     </div>
   `
@@ -202,9 +198,6 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
     card.style.setProperty('--spotlight-y', `${event.clientY - bounds.top}px`);
   }
 
-  keepNewsletterLocal(event: SubmitEvent): void {
-    event.preventDefault();
-  }
 
   private animateScore(): void {
     const start = performance.now();

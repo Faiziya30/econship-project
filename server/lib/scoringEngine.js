@@ -3,6 +3,7 @@ const Score = require("../models/Score");
 const Customer = require("../models/Customer");
 const logger = require('../middleware/logger');
 const { synchronizeCreditLimit } = require("./creditLimit");
+const { isSuccessfullyPaid } = require("./paymentLifecycle");
 
 // safe number parse
 function n(v, fallback = 0) {
@@ -28,7 +29,7 @@ function deriveFeatures(customer = {}, orders = []) {
   const chargebacks = sortedOrders.filter(
     (o) => o.status === "chargeback"
   ).length;
-  const paid = sortedOrders.filter((o) => o.status === "paid").length;
+  const paid = sortedOrders.filter(isSuccessfullyPaid).length;
 
   const paymentSuccessRate = totalOrders > 0 ? paid / totalOrders : 1;
   const returnRate = totalOrders > 0 ? returns / totalOrders : 0;
@@ -217,7 +218,7 @@ module.exports = {
               orders.filter((o) => o.status === "returned").length /
               Math.max(1, orders.length),
             paymentSuccessRate:
-              orders.filter((o) => o.status === "paid").length /
+              orders.filter(isSuccessfullyPaid).length /
               Math.max(1, orders.length),
             chargebacks: orders.filter((o) => o.status === "chargeback").length,
           },

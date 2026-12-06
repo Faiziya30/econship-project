@@ -16,3 +16,7 @@ client/playwright-report/
 client/test-results/
 server-e2e.log
 server-e2e.pid
+
+server/data/raw/
+server/data/processed/
+server/data/models/

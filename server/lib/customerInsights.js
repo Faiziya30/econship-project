@@ -4,6 +4,7 @@ const Score = require("../models/Score");
 const Notification = require("../models/Notification");
 const InstallmentPlan = require("../models/InstallmentPlan");
 const { updateScore } = require("./scoringEngine");
+const { isSuccessfullyPaid } = require("./paymentLifecycle");
 
 function buildRecommendations(customer = {}, stats = {}) {
   const tips = [];
@@ -92,7 +93,7 @@ function buildOrderStats(customer = {}, orders = []) {
   );
   const paymentSuccessRate =
     totalOrders > 0
-      ? orders.filter((o) => o.status === "paid").length / totalOrders
+      ? orders.filter(isSuccessfullyPaid).length / totalOrders
       : 1;
   const returnRate =
     totalOrders > 0

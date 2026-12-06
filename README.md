@@ -116,6 +116,19 @@ npm run e2e --prefix client
 
 The server suite uses Mocha, Supertest and mongodb-memory-server. The browser suite should only run against isolated seeded demo data.
 
+## Credit Risk Research Lab
+
+Administrators can open `/workspace/admin/risk-lab` to inspect dataset metadata, train the logistic baseline, view real evaluation metrics and run sample predictions.
+
+Place the official UCI XLS at `server/data/raw/default_of_credit_card_clients.xls`, then run:
+
+```powershell
+cd server
+npm run train:risk-model
+```
+
+The 19-feature model excludes ID and demographic fields. It is an academic demonstration only and is not connected to TradeTrust checkout decisions. Raw data and model artifacts are Git-ignored. See `DATASET.md`, `MODEL_CARD.md` and `AUDIT_REPORT.md`.
+
 ## Known limitations and next steps
 
 - Payments are simulated; no real Razorpay/Stripe settlement or signature verification is included.

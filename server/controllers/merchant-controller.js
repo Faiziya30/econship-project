@@ -220,23 +220,6 @@ exports.notifyCustomer = async (req, res) => {
         body: message,
         type: "system" // or "alert"
     });
-    
-    // Also persist directly if pushNotification doesn't (it seems it relies on socket only?)
-    // Let's explicitly create one for history
-    const Notification = require("../models/Notification");
-    // Find associated user for this customer if possible, often customerId is linked to user
-    // In this system, Customer model has email, User model has email.
-    // If Notification requires userId, we might need lookup. 
-    // BUT looking at schema: customerId OR userId.
-    
-    await Notification.create({
-        customerId,
-        title: "Message from Merchant",
-        body: message,
-        type: "system",
-        status: "unread",
-        createdAt: new Date()
-    });
 
     res.json({ success: true, message: "Notification sent" });
   } catch (err) {

@@ -2,6 +2,7 @@ const Order = require("../models/Order");
 const Customer = require("../models/Customer");
 const { updateScore } = require("../lib/scoringEngine");
 const logger = require("../middleware/logger");
+const { isSuccessfullyPaid } = require("../lib/paymentLifecycle");
 
 const OrderStatus = async (req, res) => {
   try {
@@ -33,7 +34,7 @@ const OrderStatus = async (req, res) => {
         orders.filter((o) => o.status === "returned").length /
         Math.max(1, orders.length),
       paymentSuccessRate:
-        orders.filter((o) => o.status === "paid").length /
+        orders.filter(isSuccessfullyPaid).length /
         Math.max(1, orders.length),
       chargebacks: orders.filter((o) => o.status === "chargeback").length,
     };
