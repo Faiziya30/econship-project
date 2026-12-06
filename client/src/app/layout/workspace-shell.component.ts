@@ -127,6 +127,7 @@ export class WorkspaceShellComponent {
               { label: 'Overview', route: '/workspace/dashboard', icon: 'chart' },
               { label: 'Credit profile', route: '/workspace/profile', icon: 'gauge' },
               { label: 'Orders', route: '/workspace/orders', icon: 'receipt' },
+              { label: 'Wishlist', route: '/workspace/wishlist', icon: 'heart' },
               { label: 'Notifications', route: '/workspace/notifications', icon: 'bell' },
               { label: 'Score boosters', route: '/workspace/boosters', icon: 'sparkles' },
               { label: 'Installments', route: '/workspace/installments', icon: 'clock' }

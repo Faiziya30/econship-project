@@ -84,6 +84,14 @@ export const routes: Routes = [
         title: 'Orders | TradeTrust'
       },
       {
+        path: 'wishlist',
+        loadComponent: () =>
+          import('./features/customer/wishlist.component').then((module) => module.WishlistComponent),
+        canActivate: [roleGuard],
+        data: { roles: ['customer'] },
+        title: 'Wishlist | TradeTrust'
+      },
+      {
         path: 'notifications',
         loadComponent: () =>
           import('./features/customer/notifications.component').then((module) => module.NotificationsComponent),
