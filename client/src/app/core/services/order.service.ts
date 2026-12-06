@@ -18,9 +18,23 @@ export class OrderService {
 
   checkEligibility(
     paymentOption: PaymentOption,
-    amount: number
+    items: OrderItem[],
+    installmentCount?: number,
+    payLaterDays?: number
   ): Observable<RealtimeScoreResponse> {
-    const request: RealtimeScoreRequest = { cart: { amount }, paymentOption };
+    const request: RealtimeScoreRequest = {
+      cart: {
+        items: items.map(({ productId, qty, name, price }) => ({
+          productId,
+          qty,
+          name,
+          price
+        }))
+      },
+      paymentOption,
+      ...(installmentCount ? { installmentConfig: { count: installmentCount } } : {}),
+      ...(payLaterDays ? { payLaterDays } : {})
+    };
     return this.http.post<RealtimeScoreResponse>(
       `${environment.apiUrl}/score/realtime`,
       request
@@ -35,6 +49,13 @@ export class OrderService {
     payLaterDays?: number;
   }): Observable<{ success: boolean; order: OrderRecord }> {
     return this.http.post<{ success: boolean; order: OrderRecord }>(this.baseUrl, request);
+  }
+
+  cancelOrder(orderId: string): Observable<{ success: boolean; order: OrderRecord }> {
+    return this.http.post<{ success: boolean; order: OrderRecord }>(
+      `${this.baseUrl}/${orderId}/cancel`,
+      {}
+    );
   }
 
   requestReturn(orderId: string, reason: string): Observable<{ success: boolean; order: OrderRecord }> {

@@ -116,7 +116,11 @@ export class WorkspaceShellComponent {
     const role = this.auth.user()?.role;
     this.navigation =
       role === 'merchant'
-        ? [{ label: 'Merchant overview', route: '/workspace/merchant', icon: 'store' }]
+        ? [
+            { label: 'Merchant overview', route: '/workspace/merchant/overview', icon: 'store' },
+            { label: 'Orders inbox', route: '/workspace/merchant/orders', icon: 'receipt' },
+            { label: 'Products', route: '/workspace/merchant/products', icon: 'package' }
+          ]
         : role === 'admin'
           ? [{ label: 'Administration', route: '/workspace/admin', icon: 'shield' }]
           : [

@@ -1,172 +1,103 @@
-// controllers/return-controller.js
 const Order = require("../models/Order");
 const Customer = require("../models/Customer");
 const ScoringEvent = require("../models/ScoringEvent");
 const { updateScore } = require("../lib/scoringEngine");
-const logger = require("../middleware/logger");
 
-// Customer -> request a return
-async function requestReturn(req, res) {
-  try {
-    const orderId = req.params.id;
-    logger.debug({ orderId }, "Incoming return request");
-    const { reason } = req.body;
-    const userCustomerId = req.user?.customerId;
-
-    const order = await Order.findById(orderId);
-    if (!order) return res.status(404).json({ message: "Order not found" });
-    logger.debug({ orderId: order?._id }, "Found order for return");
-
-    // Only the order owner can request return
-    if (String(order.customerId) !== String(userCustomerId)) {
-      return res.status(403).json({ message: "Not allowed" });
-    }
-
-    // Only allow returns on completed / fulfilled orders, not pending or failed
-    const disallowedStatuses = ["pending", "failed", "chargeback"];
-    if (disallowedStatuses.includes(order.status)) {
-      return res
-        .status(400)
-        .json({ message: "Only completed orders can be returned" });
-    }
-
-    // Only allow if not already returned/approved
-    if (
-      order.returnStatus === "approved" ||
-      order.returnStatus === "rejected" ||
-      order.returnStatus === "requested"
-    ) {
-      return res.status(400).json({ message: "Return already processed" });
-    }
-
-    order.returnStatus = "requested";
-    order.returnReason = reason || "";
-    order.returnRequestedAt = new Date();
-    await order.save();
-
-    // create scoring event: small penalty for request
-    await ScoringEvent.create({
-      customerId: order.customerId,
-      eventType: "return_requested",
-      payload: { orderId: order._id, reason: order.returnReason },
-    });
-
-    // immediate refresh so score moves without waiting for worker
-    try {
-      const customer = await Customer.findById(order.customerId);
-      const orders = await Order.find({ customerId: order.customerId }).sort({
-        createdAt: -1,
-      });
-      await ScoringEvent.create({
-        customerId: order.customerId,
-        eventType: "return_requested",
-        payload: {
-          orderId: order._id,
-          reason: order.returnReason,
-        },
-      });
-    } catch (err) {
-      logger.warn({ err: err.message }, "return request score refresh failed");
-    }
-
-    return res.json({ success: true, order });
-  } catch (e) {
-    logger.error({ err: e }, "requestReturn error");
-    return res.status(500).json({ message: "Request failed" });
+async function updateCustomerScore(order, eventType) {
+  const customer = await Customer.findById(order.customerId);
+  if (!customer) {
+    const error = new Error("Order customer profile not found");
+    error.status = 404;
+    throw error;
   }
+  const orders = await Order.find({ customerId: order.customerId }).sort({
+    createdAt: -1,
+  });
+  await updateScore(customer, orders, {
+    eventType,
+    orderId: order._id,
+  });
 }
 
-// Admin -> approve return
-async function approveReturn(req, res) {
-  try {
-    const orderId = req.params.id;
-    const order = await Order.findById(orderId);
-    if (!order) return res.status(404).json({ message: "Order not found" });
+async function recordProcessedEvent(order, eventType, payload) {
+  await ScoringEvent.create({
+    customerId: order.customerId,
+    eventType,
+    payload,
+    processed: true,
+    processedAt: new Date(),
+  });
+}
 
-    if (order.returnStatus !== "requested")
-      return res.status(400).json({ message: "No pending return to approve" });
+async function requestReturn(req, res) {
+  const order = await Order.findById(req.params.id);
+  if (!order) return res.status(404).json({ message: "Order not found" });
+  if (String(order.customerId) !== String(req.user.customerId)) {
+    return res.status(403).json({ message: "Not allowed" });
+  }
 
-    order.returnStatus = "approved";
+  if (["pending", "failed", "chargeback"].includes(order.status)) {
+    return res.status(400).json({ message: "Only completed orders can be returned" });
+  }
+  if (["approved", "rejected", "requested"].includes(order.returnStatus)) {
+    return res.status(400).json({ message: "Return already processed" });
+  }
+
+  order.returnStatus = "requested";
+  order.returnReason = req.body.reason || "";
+  order.returnRequestedAt = new Date();
+  await order.save();
+
+  await updateCustomerScore(order, "return_requested");
+  await recordProcessedEvent(order, "return_requested", {
+    orderId: order._id,
+    reason: order.returnReason,
+  });
+
+  return res.json({ success: true, order });
+}
+
+async function resolveReturn(req, res, status) {
+  const order = await Order.findById(req.params.id);
+  if (!order) return res.status(404).json({ message: "Order not found" });
+  if (String(order.merchantId) !== String(req.user.merchantId)) {
+    return res.status(403).json({ message: "Only the order's merchant can resolve this return" });
+  }
+  if (order.returnStatus !== "requested") {
+    return res.status(400).json({ message: "No pending return to resolve" });
+  }
+
+  order.returnStatus = status;
+  if (status === "approved") {
     order.status = "returned";
     order.returnApprovedAt = new Date();
-    await order.save();
-
-    // scoring event: stronger penalty for an actual return
-    await ScoringEvent.create({
-      customerId: order.customerId,
-      eventType: "order_returned",
-      payload: { orderId: order._id },
-    });
-
-    // immediately recalc score so UI reflects penalty
-    try {
-      const customer = await Customer.findById(order.customerId);
-      const orders = await Order.find({ customerId: order.customerId }).sort({
-        createdAt: -1,
-      });
-      await ScoringEvent.create({
-        customerId: order.customerId,
-        eventType: "order_returned",
-        payload: {
-          orderId: order._id,
-        },
-      });
-    } catch (err) {
-      logger.warn({ err: err.message }, "Could not update score after return approve");
-    }
-
-    return res.json({ success: true, order });
-  } catch (e) {
-    logger.error({ err: e }, "approveReturn error");
-    return res.status(500).json({ message: "Approve failed" });
   }
+  await order.save();
+
+  if (status === "approved") {
+    await updateCustomerScore(order, "order_returned");
+    await recordProcessedEvent(order, "order_returned", { orderId: order._id });
+  }
+
+  return res.json({ success: true, order });
 }
 
-// Admin -> reject return
-async function rejectReturn(req, res) {
-  try {
-    const orderId = req.params.id;
-    const order = await Order.findById(orderId);
-    if (!order) return res.status(404).json({ message: "Order not found" });
-
-    if (order.returnStatus !== "requested")
-      return res.status(400).json({ message: "No pending return to reject" });
-
-    order.returnStatus = "rejected";
-    await order.save();
-
-    // no scoring event on rejection (per your spec)
-    // still refresh to keep latest score surface
-    try {
-      const customer = await Customer.findById(order.customerId);
-      const orders = await Order.find({ customerId: order.customerId }).sort({
-        createdAt: -1,
-      });
-      await updateScore(customer, orders, {
-        eventType: "return_rejected",
-        orderId: order._id,
-      });
-    } catch (err) {
-        logger.warn({ err: err.message }, "Could not update score after return reject");
-    }
-    return res.json({ success: true, order });
-  } catch (e) {
-    logger.error({ err: e }, "rejectReturn error");
-    return res.status(500).json({ message: "Reject failed" });
-  }
+function approveReturn(req, res) {
+  return resolveReturn(req, res, "approved");
 }
 
-// Merchant -> list pending returns
+function rejectReturn(req, res) {
+  return resolveReturn(req, res, "rejected");
+}
+
 async function listPendingReturns(req, res) {
-  try {
-    const orders = await Order.find({ returnStatus: "requested" })
-      .sort({ returnRequestedAt: -1 })
-      .lean();
-    return res.json({ success: true, orders });
-  } catch (e) {
-    logger.error({ err: e }, "listPendingReturns error");
-    return res.status(500).json({ message: "Could not load pending returns" });
-  }
+  const orders = await Order.find({
+    merchantId: String(req.user.merchantId),
+    returnStatus: "requested",
+  })
+    .sort({ returnRequestedAt: -1 })
+    .lean();
+  return res.json({ success: true, orders });
 }
 
 module.exports = {

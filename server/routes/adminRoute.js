@@ -1,32 +1,43 @@
 const express = require("express");
 const router = express.Router();
-const User = require("../models/User");
+const Merchant = require("../models/Merchant");
 const auth = require("../middleware/auth-middleware");
 const adminController = require("../controllers/admin-controller");
+const { validate } = require("../middleware/validate");
+const { thresholdSchema } = require("../validators/adminValidators");
+const asyncHandler = require("../middleware/asyncHandler");
+const Joi = require("joi");
 
-// POST /api/admin/merchant/:merchantId/threshold
-const { validate } = require('../middleware/validate');
-const { thresholdSchema } = require('../validators/adminValidators');
-router.post("/merchant/:merchantId/threshold", validate(thresholdSchema), async (req, res) => {
-  try {
-    const { merchantId } = req.params;
-    const { threshold } = req.body;
-    const m = await User.findById(merchantId);
-    if (!m) return res.status(404).json({ message: "merchant not found" });
-    m.payLaterThreshold = threshold;
-    await m.save();
-    res.json({ success: true, merchant: m });
-  } catch (err) {
-    const logger = require('../middleware/logger');
-    logger.error({ err }, 'adminRoute /merchant/:merchantId/threshold error');
-    res.status(500).json({ message: "failed" });
-  }
-});
+router.post(
+  "/merchant/:merchantId/threshold",
+  auth("admin"),
+  validate(thresholdSchema),
+  asyncHandler(async (req, res) => {
+    const merchant = await Merchant.findById(req.params.merchantId);
+    if (!merchant) return res.status(404).json({ message: "merchant not found" });
+    merchant.payLaterThreshold = req.body.threshold;
+    await merchant.save();
+    return res.json({
+      success: true,
+      merchant: { id: merchant._id, payLaterThreshold: merchant.payLaterThreshold },
+    });
+  })
+);
 
-// Admin: list users
-router.get("/users", auth("admin"), adminController.listUsers);
-
-// Admin: get user detail
-router.get("/users/:userId", auth("admin"), adminController.getUserDetail);
+router.get("/users", auth("admin"), asyncHandler(adminController.listUsers));
+router.get("/users/:userId", auth("admin"), asyncHandler(adminController.getUserDetail));
+router.get("/merchants", auth("admin"), asyncHandler(adminController.listMerchants));
+router.patch(
+  "/merchants/:merchantId/review",
+  auth("admin"),
+  validate({
+    params: Joi.object({ merchantId: Joi.string().required() }),
+    body: Joi.object({
+      action: Joi.string().valid("approve", "suspend", "reject").required(),
+      note: Joi.string().max(1000).allow("").default(""),
+    }),
+  }),
+  asyncHandler(adminController.reviewMerchant)
+);
 
 module.exports = router;

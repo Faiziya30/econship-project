@@ -45,6 +45,12 @@ import { errorMessage } from '../../core/utils/error-message';
                   <ul *ngIf="eligibility.reasons?.length"><li *ngFor="let reason of eligibility.reasons">{{ reasonText(reason) }}</li></ul>
                 </div>
               </div>
+              <div *ngIf="eligibility?.merchantDecisions as merchantDecisions" class="merchant-eligibility-list" aria-label="Payment eligibility by store">
+                <article *ngFor="let decision of merchantDecisions" class="merchant-eligibility-card" [class.declined]="!decision.eligible">
+                  <div><b>{{ decision.storeName }}</b><p>{{ decision.eligible ? 'This payment option is available' : 'This payment option is not available' }} · Score guide {{ decision.minimumScore }}+</p></div>
+                  <strong>{{ decision.total | currency:'INR':'symbol':'1.0-0' }}</strong>
+                </article>
+              </div>
               <p *ngIf="eligibilityError" class="form-error" role="alert">{{ eligibilityError }}</p>
             </div></section>
             <section class="checkout-step"><span class="step-number">02</span><div class="step-content"><h2>Review your order</h2><p>Order confirmation is sent to {{ auth.user()?.email }}.</p>
@@ -100,7 +106,12 @@ export class CheckoutComponent {
     this.eligibilityError = '';
     this.eligibility = null;
     this.orders
-      .checkEligibility(this.form.controls.paymentOption.value ?? 'pay_now', this.cart.subtotal())
+      .checkEligibility(
+        this.form.controls.paymentOption.value ?? 'pay_now',
+        this.cart.toOrderItems(),
+        this.form.controls.installmentCount.value,
+        this.form.controls.payLaterDays.value
+      )
       .subscribe({
         next: (result) => {
           this.eligibility = result;

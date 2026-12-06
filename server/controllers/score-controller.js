@@ -3,13 +3,43 @@ const { deriveFeatures, calculateScore } = require("../lib/scoringEngine");
 const aiAdapter = require("../lib/aiAdapter");
 const Customer = require("../models/Customer");
 const Order = require("../models/Order");
+const { priceOrderItems } = require("../services/orderService");
+const mongoose = require("mongoose");
 
 exports.realtimeScore = async (req, res) => {
   try {
     const customerId = req.user.customerId;
-    const { cart, paymentOption } = req.body;
-    if (!cart || typeof cart.amount !== "number")
-      return res.status(400).json({ message: "Invalid cart" });
+    const { paymentOption } = req.body;
+    const items = await priceOrderItems(req.body.cart.items);
+    const amount = items.reduce((total, item) => total + item.price * item.qty, 0);
+    const cart = { items, amount };
+    const merchantGroups = new Map();
+    for (const item of items) {
+      if (!merchantGroups.has(item.merchantId)) merchantGroups.set(item.merchantId, []);
+      merchantGroups.get(item.merchantId).push(item);
+    }
+    const Merchant = require("../models/Merchant");
+    const merchantDecisions = [];
+    for (const [merchantId, merchantItems] of merchantGroups) {
+      const merchant = mongoose.isValidObjectId(merchantId)
+        ? await Merchant.findById(merchantId).select("storeName slug minScorePayLater minScoreInstallment payLaterEnabled installmentEnabled maxOrderValueForBNPL")
+        : null;
+      const minimumScore = paymentOption === "installment"
+        ? merchant?.minScoreInstallment ?? 40
+        : merchant?.minScorePayLater ?? 70;
+      const merchantTotal = merchantItems.reduce((sum, item) => sum + item.price * item.qty, 0);
+      const enabled = paymentOption === "pay_now" ||
+        (paymentOption === "installment" ? merchant?.installmentEnabled !== false : merchant?.payLaterEnabled !== false);
+      merchantDecisions.push({
+        merchantId,
+        storeName: merchant?.storeName || "TradeTrust store",
+        slug: merchant?.slug,
+        total: merchantTotal,
+        eligible: enabled &&
+          (paymentOption === "pay_now" || merchantTotal <= (merchant?.maxOrderValueForBNPL ?? 100000)),
+        minimumScore,
+      });
+    }
 
     const customer = await Customer.findById(customerId).lean();
     const orders = await Order.find({ customerId })
@@ -36,21 +66,29 @@ exports.realtimeScore = async (req, res) => {
 
     const aiScore = aiResp?.score ?? ruleResult.score;
     const finalScore = Math.round(aiScore);
-    const approvedInstallment = finalScore >= 40;
-    const approvedPayLater = finalScore >= 70;
+    for (const decision of merchantDecisions) {
+      decision.eligible = decision.eligible && (
+        paymentOption === "pay_now" ||
+        (paymentOption === "installment" ? finalScore >= decision.minimumScore : finalScore >= decision.minimumScore)
+      );
+    }
+    const approvedInstallment = merchantDecisions.every((decision) => decision.eligible);
+    const approvedPayLater = merchantDecisions.every((decision) => decision.eligible);
+    const installmentCount = req.body.installmentConfig?.count || 4;
+    const payLaterDays = req.body.payLaterDays || 30;
 
     let plan = null;
     if (paymentOption === "installment" && approvedInstallment) {
       const interest = finalScore >= 80 ? 0.03 : finalScore >= 60 ? 0.07 : 0.12;
-      const total = +(cart.amount * (1 + interest)).toFixed(2);
-      const per = +(total / 4).toFixed(2);
-      plan = { type: "installment", interest, total, per, count: 4 };
+      const total = +(amount * (1 + interest)).toFixed(2);
+      const per = +(total / installmentCount).toFixed(2);
+      plan = { type: "installment", interest, total, per, count: installmentCount };
     } else if (paymentOption === "pay_later" && approvedPayLater) {
       plan = {
         type: "pay_later",
         interest: 0,
-        total: cart.amount,
-        dueDays: 30,
+        total: amount,
+        dueDays: payLaterDays,
       };
     }
 
@@ -67,10 +105,11 @@ exports.realtimeScore = async (req, res) => {
         .concat(ruleResult.reasons.map((r) => r.text))
         .slice(0, 6),
       plan,
+      merchantDecisions,
     });
   } catch (err) {
     const logger = require('../middleware/logger');
     logger.error({ err }, 'realtimeScore error');
-    res.status(500).json({ message: "realtime scoring failed" });
+    res.status(err.status || 500).json({ message: err.status ? err.message : "realtime scoring failed" });
   }
 };

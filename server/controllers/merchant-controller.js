@@ -8,6 +8,10 @@ const ScoringEvent = require("../models/ScoringEvent");
 const { updateScore } = require("../lib/scoringEngine");
 const logger = require("../middleware/logger");
 
+async function merchantHasCustomerOrder(merchantId, customerId) {
+  return Boolean(await Order.exists({ merchantId, customerId }));
+}
+
 exports.getDashboard = async (req, res) => {
   try {
     const merchantId = req.params.merchantId; // allow string ids like "demo-store"
@@ -98,6 +102,9 @@ exports.getCustomers = async (req, res) => {
 exports.getCustomerDetail = async (req, res) => {
   try {
     const { merchantId, customerId } = req.params;
+    if (!(await merchantHasCustomerOrder(merchantId, customerId))) {
+      return res.status(404).json({ message: "Customer not found for this merchant" });
+    }
 
     const customer = await Customer.findById(customerId).lean();
     if (!customer)
@@ -124,15 +131,17 @@ exports.performAction = async (req, res) => {
     const { merchantId, customerId } = req.params;
     const { action, reason } = req.body;
 
+    if (!(await merchantHasCustomerOrder(merchantId, customerId))) {
+      return res.status(404).json({ message: "Customer not found for this merchant" });
+    }
     if (!["approve", "require_deposit", "hold"].includes(action))
       return res.status(400).json({ message: "Invalid action" });
-
-    await MerchantAction.create({ merchantId, customerId, action, reason });
 
     const customer = await Customer.findById(customerId);
     if (!customer)
       return res.status(404).json({ message: "Customer not found" });
 
+    await MerchantAction.create({ merchantId, customerId, action, reason });
     if (action === "approve")
       customer.scoreBoost = (customer.scoreBoost || 0) + 5;
     if (action === "require_deposit")
@@ -148,28 +157,24 @@ exports.performAction = async (req, res) => {
       customerId,
       eventType: "merchant_action",
       payload: { action, reason },
+      processed: true,
+      processedAt: new Date(),
     });
 
-    // recompute score immediately so UI can reflect change
-    try {
-      const orders = await Order.find({ customerId }).sort({ createdAt: -1 });
-      const { scoreDoc, result } = await updateScore(customer, orders, {
-        eventType: "merchant_action",
-        action,
-        reason,
-      });
+    const updatedOrders = await Order.find({ customerId }).sort({ createdAt: -1 });
+    const { scoreDoc, result } = await updateScore(customer, updatedOrders, {
+      eventType: "merchant_action",
+      action,
+      reason,
+    });
 
-      return res.json({
-        success: true,
-        action,
-        customer,
-        score: result,
-        scoreDoc,
-      });
-    } catch (err) {
-      logger.warn({ err: err.message }, 'Immediate score recompute failed');
-      return res.json({ success: true, action, customer });
-    }
+    return res.json({
+      success: true,
+      action,
+      customer,
+      score: result,
+      scoreDoc,
+    });
   } catch (err) {
     logger.error({ err }, 'Merchant action error');
     res.status(500).json({ message: "Action failed: " + err.message });
@@ -179,10 +184,10 @@ exports.performAction = async (req, res) => {
 exports.getSuspiciousActivity = async (req, res) => {
   try {
     const SuspiciousActivity = require("../models/SuspiciousActivity");
-    // const merchantId = req.params.merchantId; 
-    // Technically need to filter by merchant's customers but keeping it simple for now
-    
-    const activities = await SuspiciousActivity.find({})
+    const customerIds = await Order.distinct("customerId", {
+      merchantId: req.params.merchantId,
+    });
+    const activities = await SuspiciousActivity.find({ customerId: { $in: customerIds } })
       .populate("customerId", "name email")
       .sort({ createdAt: -1 })
       .limit(20);
@@ -196,8 +201,11 @@ exports.getSuspiciousActivity = async (req, res) => {
 
 exports.notifyCustomer = async (req, res) => {
   try {
-    const { customerId } = req.params;
+    const { merchantId, customerId } = req.params;
     const { message } = req.body;
+    if (!(await merchantHasCustomerOrder(merchantId, customerId))) {
+      return res.status(404).json({ message: "Customer not found for this merchant" });
+    }
     
     // In a real app, this would send an email/SMS or push notification
     // For now, we'll simulate it by creating a notification record if we had that model

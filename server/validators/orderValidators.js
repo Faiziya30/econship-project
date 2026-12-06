@@ -7,13 +7,13 @@ const createOrderSchema = {
         Joi.object({
           productId: Joi.string().required(),
           name: Joi.string().optional(),
-          price: Joi.number().min(0).required(),
-          qty: Joi.number().min(1).required(),
+          price: Joi.number().min(0).optional(),
+          qty: Joi.number().integer().min(1).max(99).required(),
         })
       )
       .min(1)
       .required(),
-    amount: Joi.number().positive().required(),
+    amount: Joi.number().positive().optional(),
     merchantId: Joi.string().optional(),
     paymentOption: Joi.string().valid("pay_now", "installment", "pay_later").required(),
     installmentConfig: Joi.object({ count: Joi.number().integer().min(1).max(12) }).optional(),
@@ -21,4 +21,8 @@ const createOrderSchema = {
   }),
 };
 
-module.exports = { createOrderSchema };
+const orderIdOnly = {
+  params: Joi.object({ id: Joi.string().required() }),
+};
+
+module.exports = { createOrderSchema, orderIdOnly };

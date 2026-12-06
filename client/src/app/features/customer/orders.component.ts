@@ -22,9 +22,11 @@ import { errorMessage } from '../../core/utils/error-message';
           <div class="order-card-head"><div><span class="eyebrow">ORDER · {{ order._id }}</span><p>{{ order.createdAt | date:'MMMM d, y · h:mm a' }}</p></div><span class="status-tag" [attr.data-status]="order.status">{{ order.status || 'received' }}</span></div>
           <div class="order-card-items"><div *ngFor="let item of order.items" class="order-item"><span class="order-item-mark">{{ item.name.charAt(0) }}</span><span><b>{{ item.name }}</b><small>{{ item.qty }} × {{ item.price | currency:'INR':'symbol':'1.0-0' }}</small></span><strong>{{ item.qty * item.price | currency:'INR':'symbol':'1.0-0' }}</strong></div></div>
           <div class="order-card-foot"><span>PAYMENT · {{ paymentLabel(order.paymentOption) }}</span><strong>{{ order.amount | currency:'INR':'symbol':'1.0-0' }}</strong>
+            <button *ngIf="canCancel(order)" class="button button-outline" type="button" [disabled]="cancellingOrderId === order._id" (click)="cancelOrder(order)">{{ cancellingOrderId === order._id ? 'Cancelling…' : 'Cancel order' }}</button>
             <button *ngIf="canRequestReturn(order)" class="button button-outline" type="button" (click)="returningOrderId = order._id">Request return</button>
             <span *ngIf="order.returnStatus" class="return-status">Return {{ order.returnStatus }}</span>
           </div>
+          <p *ngIf="cancelErrorOrderId === order._id" class="form-error" role="alert">{{ cancelError }}</p>
           <div *ngIf="returningOrderId === order._id" class="return-request-form">
             <label class="field-label">Tell us why you’re requesting a return
               <textarea rows="2" maxlength="1000" [(ngModel)]="returnReason" placeholder="Share a short reason (optional)"></textarea>
@@ -46,6 +48,9 @@ export class OrdersComponent implements OnInit {
   returnReason = '';
   returningOrderId: string | null = null;
   sendingReturn = false;
+  cancellingOrderId: string | null = null;
+  cancelErrorOrderId: string | null = null;
+  cancelError = '';
 
   constructor(
     private readonly auth: AuthService,
@@ -78,6 +83,10 @@ export class OrdersComponent implements OnInit {
       !['requested', 'approved', 'rejected'].includes(returnStatus);
   }
 
+  canCancel(order: OrderRecord): boolean {
+    return ['placed', 'awaiting_review', 'accepted'].includes((order.status ?? '').toLowerCase());
+  }
+
   paymentLabel(option: string | undefined): string {
     return (option ?? 'pay_now').replace(/_/g, ' ').toUpperCase();
   }
@@ -88,6 +97,21 @@ export class OrdersComponent implements OnInit {
     this.orderService.requestReturn(order._id, this.returnReason).subscribe({
       next: () => { this.sendingReturn = false; this.returningOrderId = null; this.returnReason = ''; this.load(); },
       error: (error: unknown) => { this.sendingReturn = false; this.returnError = errorMessage(error, 'The return request could not be submitted.'); }
+    });
+  }
+
+  cancelOrder(order: OrderRecord): void {
+    if (!window.confirm('Cancel this order? Any paid amount will be marked for refund.')) return;
+    this.cancelError = '';
+    this.cancelErrorOrderId = null;
+    this.cancellingOrderId = order._id;
+    this.orderService.cancelOrder(order._id).subscribe({
+      next: () => { this.cancellingOrderId = null; this.load(); },
+      error: (error: unknown) => {
+        this.cancellingOrderId = null;
+        this.cancelErrorOrderId = order._id;
+        this.cancelError = errorMessage(error, 'The order could not be cancelled.');
+      }
     });
   }
 

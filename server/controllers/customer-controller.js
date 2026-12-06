@@ -207,24 +207,14 @@ exports.getScoreDetails = async (req, res) => {
       features: ruleResult.features,
     });
   } catch (err) {
-    logger.error({ err }, 'getScoreDetails error');
-    // Even on error, return a default score instead of 500
-    return res.json({
-      success: false,
-      score: 50,
-      level: "Medium",
-      reasons: [
-        { feature: "default", text: "Default score (no data yet)", weight: 0 },
-      ],
-      reasonsRule: [],
-      features: {},
-    });
+    throw err;
   }
 };
 
 exports.getInstallments = async (req, res) => {
   try {
     const { id } = req.params;
+    if (!requireCustomerAccess(req, res, id)) return;
 
     const plans = await InstallmentPlan.find({
       customerId: id,

@@ -14,6 +14,9 @@ const OrderStatus = async (req, res) => {
 
     const order = await Order.findById(orderId);
     if (!order) return res.status(404).json({ message: "Order not found" });
+    if (String(order.merchantId) !== String(req.user.merchantId)) {
+      return res.status(403).json({ message: "Order access denied" });
+    }
 
     order.status = status;
     if (reason) order.metadata = { ...order.metadata, reason };

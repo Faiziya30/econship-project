@@ -16,20 +16,22 @@ Frontend and backend dependencies are installed independently; there is no share
 client/
   public/                 Static assets
   src/app/core/           API models, HTTP services, guards, interceptor
-  src/app/data/           Original local-only product catalogue
+  src/app/data/           Product presentation types and catalogue data
   src/app/features/       Home, authentication, shop, customer, merchant,
                           administrator, and Socket.IO assistant screens
   src/app/layout/         Authenticated workspace shell
   src/environments/       Frontend API and Socket.IO URLs
   package.json
 server/
-  config/                 Backend configuration
+  config/                 Backend configuration and server-owned product prices
   controllers/            Existing Express controllers
-  lib/                    Existing scoring, installment, notification, and AI logic
-  middleware/             Existing JWT, validation, and logging middleware
-  models/                 Existing Mongoose models
+  lib/                    Scoring, installment, identity, notification, and AI logic
+  middleware/             JWT, request context, response envelope, errors, and validation
+  models/                 User, Customer, Merchant, order, score, and plan schemas
   routes/                 Existing API routes
+  scripts/                Admin setup, account-link migration, and diagnostics
   services/               Existing backend services
+  tests/                  Mocha and Supertest backend tests
   validators/             Existing Joi schemas
   package.json
   .env.example
@@ -60,13 +62,15 @@ NODE_ENV=development
 PORT=5000
 MONGO_URI=mongodb://127.0.0.1:27017/tradetrust
 JWT_SECRET=replace-with-a-long-random-secret
+ADMIN_EMAIL=admin@example.com
+ADMIN_PASSWORD=use-a-unique-password-of-at-least-8-characters
 CLIENT_URL=http://localhost:4200
 CLIENT_URLS=http://localhost:4200,http://127.0.0.1:4200
 GEMINI_API_KEY=
 LOG_LEVEL=debug
 ```
 
-`MONGO_URI` and `JWT_SECRET` are required. The source `.env.example` previously described an in-memory MongoDB fallback, but the backend's `db.js` exits when `MONGO_URI` is missing; the example has been corrected. Never commit `.env` or put production credentials in frontend configuration.
+`MONGO_URI` and `JWT_SECRET` are required at server startup. Production `JWT_SECRET` values must be at least 32 characters. `ADMIN_EMAIL` and `ADMIN_PASSWORD` are only needed when creating or reseeding the administrator account; keep them private and never commit `.env` or put production credentials in frontend configuration. The backend validates required configuration before connecting and reports missing values clearly.
 
 The backend permits the Angular development origins (`localhost:4200` and `127.0.0.1:4200`) by default. Add the deployed frontend origin to `CLIENT_URLS` for other environments.
 
@@ -95,6 +99,21 @@ npm run dev
 
 The API listens on `http://localhost:5000` after it connects to MongoDB.
 
+To create an administrator and link existing customer/merchant records to their login accounts, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `server/.env`, then run once:
+
+```powershell
+cd server
+npm run seed
+```
+
+The seed operation is idempotent for account links. It will not promote an existing customer or merchant account into an administrator. To create or rotate only the administrator credentials later, run `npm run create-admin`. Public signup accepts only customer and merchant roles; administrator accounts are provisioned through these scripts.
+
+The public marketplace reads products from MongoDB. Its merchant-owned inventory endpoints use the merchant linked to the caller's JWT; product writes do not accept a client-supplied merchant ID. Mongo product IDs use server-side pricing, stock reservation, and one order per merchant, with eligibility based on that merchant's policy. Legacy catalogue orders remain supported for compatibility; the Angular checkout still presents the first order after a multi-merchant checkout and does not yet provide the complete per-store payment decision flow.
+
+`npm run seed` also creates four approved demo stores, 42 sample products, three customer profiles with different scores, past demo orders, and verified reviews. Demo account passwords are reset to `TradeTrustDemo!2026` when an account is first created; seed execution is blocked in production. Change or remove these demo credentials before exposing a non-production environment publicly.
+
+API JSON responses use `{ success, data, message, code }`; legacy root-level response fields are retained for existing consumers during migration. Errors have a common envelope and request ID, and the server applies Helmet, compression, and rate limiting to `/api/auth`.
+
 **Frontend terminal:**
 
 ```powershell
@@ -107,7 +126,7 @@ Open `http://localhost:4200`. To create a production frontend bundle, run `npm r
 
 ## Features
 
-- Public landing page, locally maintained marketplace catalogue, category filters, persistent cart, and checkout
+- Public landing page, API-backed approved-store marketplace, server search/filter/pagination, product details and store pages, persistent cart, and checkout
 - Customer and merchant signup/login, bearer-token HTTP interceptor, protected routes, and role-based workspace navigation
 - Customer score profile, backend-provided score history and recommendations, account boosters, notifications, orders, returns, and installment schedules/payments
 - Live checkout eligibility checks and order creation against the existing scoring and order APIs
@@ -115,8 +134,26 @@ Open `http://localhost:4200`. To create a production frontend bundle, run `npm r
 - Administrator user directory and per-user order, score, and plan details
 - Socket.IO Score Copilot connected to the existing backend chat event protocol
 - Responsive layouts, loading/error/empty states, and reduced-motion-aware transitions
+- Merchant workspace overview, paginated order decisions, stock-aware product management, and admin merchant approval queue
+- Customer cancellation for placed, awaiting-review, or accepted orders; cancellation records history, restores reserved inventory, and flags paid orders for refund
 
-The marketplace product list is local because the original backend has no catalogue endpoint. Order eligibility, profile data, payment plans, account actions, and chat are not replaced with sample API responses.
+Marketplace listing, product detail, reviews, categories, store pages, and Mongo-product checkout use the database-backed APIs. Multi-merchant orders are created separately and linked by a parent checkout ID. Remaining checkout work includes the full address/payment/review stepper, payment-intent retry flow, and confirmation and tracking views for every merchant order.
+
+### Local demo accounts
+
+Run `npm run seed` after configuring MongoDB and the admin credentials. The four approved demo merchant accounts and three demo customers use the shared local-only password `TradeTrustDemo!2026`:
+
+| Role | Email |
+|---|---|
+| Merchant | `gadget@tradetrust.example` |
+| Merchant | `urban@tradetrust.example` |
+| Merchant | `homenest@tradetrust.example` |
+| Merchant | `books@tradetrust.example` |
+| Customer (low score) | `ravi.low@tradetrust.example` |
+| Customer (medium score) | `ananya.mid@tradetrust.example` |
+| Customer (high score) | `kabir.high@tradetrust.example` |
+
+The admin account is created from `ADMIN_EMAIL` and `ADMIN_PASSWORD` and is not assigned a fixed demo credential.
 
 ## Feature-to-API mapping
 
@@ -129,8 +166,10 @@ All paths below are relative to the backend origin. The Angular app uses `enviro
 | Customer scoring event history | `GET /api/score/events?customerId=:id` |
 | Customer profile verification / boosters | `POST /api/customers/:id/boosters` |
 | Notification center | `POST /api/customers/:id/notifications/:notificationId/read` |
-| Orders and returns | `POST /api/orders`; `POST /api/orders/:id/request-return` |
-| Checkout eligibility | `POST /api/score/realtime` with `{ cart: { amount }, paymentOption }` |
+| Orders, cancellation, and returns | `POST /api/orders`; `POST /api/orders/:id/cancel`; `POST /api/orders/:id/request-return` |
+| Public marketplace API | `GET /api/products` (search, filters, sort, pagination); `GET /api/products/:slug`; `GET /api/products/:id/reviews`; `GET /api/products/categories`; `GET /api/merchants/store/:slug` |
+| Merchant product inventory | `GET/POST /api/merchant/products`; `PATCH/DELETE /api/merchant/products/:id`; `POST /api/merchant/products/bulk-status`; `PATCH /api/merchant/products/:id/stock`; `GET /api/merchant/products/low-stock` |
+| Checkout eligibility | `POST /api/score/realtime` with `{ cart: { items: [{ productId, qty }] }, paymentOption }`; the server prices catalog items |
 | Installments | `GET /api/customers/:id/installments`; `POST /api/installments/:planId/pay` with `{ index }` |
 | Merchant metrics and customer list | `GET /api/merchants/:merchantId/dashboard`; `GET /api/merchants/:merchantId/customers` |
 | Merchant customer detail and actions | `GET /api/merchants/:merchantId/customers/:customerId/detail`; `POST /api/merchants/:merchantId/customers/:customerId/action`; `POST /api/merchants/:merchantId/customers/:customerId/notify` |
@@ -138,9 +177,13 @@ All paths below are relative to the backend origin. The Angular app uses `enviro
 | Merchant return queue | `GET /api/orders/returns/pending`; `POST /api/orders/:id/approve-return`; `POST /api/orders/:id/reject-return` |
 | Merchant order status | `POST /api/order-status/:orderId/status` |
 | Administrator directory and detail | `GET /api/admin/users`; `GET /api/admin/users/:userId` |
+| Merchant applications | `GET /api/admin/merchants`; `PATCH /api/admin/merchants/:merchantId/review` |
+| Merchant orders and products | `GET /api/merchant/orders`; `POST /api/merchant/orders/:id/:action`; merchant product routes under `/api/merchant/products` |
 | Score Copilot | Socket.IO `chat:message` `{ prompt, customerId }`; receives `chat:reply` or `chat:error` |
 
 Other routes preserved in the backend include the legacy score alias `POST /api/customers/:id/score`, booster route `POST /api/boosts/:booster`, score routes `GET /api/score/ping` and `GET /api/score/events`, the legacy `/api/merchant/customers` endpoints, and development-only `/seed` and `/dev/reset-db`. The Angular interface uses the profile response for customer score history and the newer `/api/merchants/:merchantId/...` routes for merchant views.
+
+The marketplace API persists products and reviews in MongoDB. Public discovery returns only active, in-stock products from approved merchants; product writes are authenticated and scoped to the merchant linked to the JWT. Newly registered merchants receive a unique store slug and start in `pending` status. The administrator merchant-review API and queue are wired; full admin user, risk, moderation, settings, and audit-log workspaces remain outstanding.
 
 ## Testing
 
@@ -155,7 +198,7 @@ npm test
 npm run build
 ```
 
-The backend test suite covers the existing request-validation middleware. The Angular test suite currently covers application bootstrap. Full account, checkout, MongoDB, and Socket.IO journeys require the configured MongoDB instance and working backend environment.
+The backend Mocha/Supertest suite covers signup roles/password policy, merchant identity and ownership, customer/plan ownership, administrator threshold access, customer ID joins, return ownership/scoring, server-authoritative pricing and eligibility, auth rate limits, boot validation, request IDs, and error envelopes. It uses `mongodb-memory-server` for isolated database tests. The Angular test suite currently covers application bootstrap; full browser journeys and Socket.IO behavior still require a configured MongoDB instance and running services.
 
 ## Interview demonstration flow
 

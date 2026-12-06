@@ -380,11 +380,15 @@ export class CustomerDashboardComponent implements OnInit, OnDestroy {
     this.profileRequest = this.customers.profile(customerId).subscribe({
       next: (profile) => {
         this.clearProfileTimeout();
-        this.connectionWarning = '';
-        this.profile = profile;
-        this.data = this.dashboardData.resolve(profile);
         this.loading = false;
-        this.animateNumbers();
+        try {
+          this.connectionWarning = '';
+          this.profile = profile;
+          this.data = this.dashboardData.resolve(profile);
+          this.animateNumbers();
+        } catch (error: unknown) {
+          this.error = errorMessage(error, 'Your profile data could not be displayed. Please try again.');
+        }
       },
       error: (error: unknown) => {
         this.clearProfileTimeout();

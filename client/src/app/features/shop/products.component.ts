@@ -2,11 +2,9 @@ import { CommonModule, CurrencyPipe, DecimalPipe } from '@angular/common';
 import {
   ChangeDetectorRef,
   Component,
-  ElementRef,
   HostListener,
   OnDestroy,
-  OnInit,
-  ViewChild
+  OnInit
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -14,7 +12,8 @@ import { AuthService } from '../../core/services/auth.service';
 import { CartService } from '../../core/services/cart.service';
 import { CustomerService } from '../../core/services/customer.service';
 import { errorMessage } from '../../core/utils/error-message';
-import { CatalogProduct, PRODUCTS } from '../../data/products';
+import { CatalogProduct } from '../../data/products';
+import { ProductService } from '../../core/services/product.service';
 
 const PAGE_SIZE = 12;
 
@@ -45,10 +44,10 @@ const PAGE_SIZE = 12;
 
         <section class="catalog-sticky" aria-label="Product filters">
           <div class="catalog-heading">
-            <div><span class="eyebrow">CURATED FOR YOU</span><h2>Explore the collection <span>{{ filteredProducts.length.toString().padStart(2, '0') }}</span></h2></div>
+            <div><span class="eyebrow">CURATED FOR YOU</span><h2>Explore the collection <span>{{ resultCount.toString().padStart(2, '0') }}</span></h2></div>
             <label class="catalog-search">
               <svg class="icon" aria-hidden="true"><use href="#icon-search" /></svg>
-              <input type="search" [ngModel]="searchQuery" (ngModelChange)="searchQuery = $event; applyFilters()" placeholder="Search the collection" aria-label="Search products" />
+              <input type="search" [ngModel]="searchQuery" (ngModelChange)="searchQuery = $event; scheduleSearch()" placeholder="Search the collection" aria-label="Search products" />
             </label>
           </div>
           <div class="catalog-controls">
@@ -58,7 +57,7 @@ const PAGE_SIZE = 12;
             <div class="catalog-control-row">
               <label class="catalog-select-label">Sort
                 <select [ngModel]="sortBy" (ngModelChange)="sortBy = $event; applyFilters()" aria-label="Sort products">
-                  <option value="featured">Featured</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="rating">Top rated</option><option value="name">Name</option>
+                  <option value="featured">Featured</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="rating">Top rated</option><option value="newest">Newest</option>
                 </select>
               </label>
               <div class="price-range">
@@ -71,17 +70,18 @@ const PAGE_SIZE = 12;
         </section>
 
         <div class="catalog-results" aria-live="polite">
-          <p>{{ filteredProducts.length }} thoughtfully selected {{ filteredProducts.length === 1 ? 'piece' : 'pieces' }}<span *ngIf="searchQuery"> for “{{ searchQuery }}”</span></p>
+          <p>{{ resultCount }} thoughtfully selected {{ resultCount === 1 ? 'piece' : 'pieces' }}<span *ngIf="searchQuery"> for “{{ searchQuery }}”</span></p>
           <button *ngIf="hasActiveFilters" type="button" (click)="clearFilters()">Clear filters</button>
         </div>
 
-        <section #productGrid class="product-grid product-grid-premium" aria-label="Marketplace products">
+        <section class="product-grid product-grid-premium" aria-label="Marketplace products">
           <ng-container *ngIf="catalogLoading; else productResults">
             <article *ngFor="let placeholder of skeletonCards" class="product-card product-card-skeleton" aria-hidden="true">
               <div class="product-media-skeleton"></div><div class="product-info-skeleton"><i></i><i></i><i></i><i></i></div>
             </article>
           </ng-container>
           <ng-template #productResults>
+            <p *ngIf="catalogError" class="form-error" role="alert">{{ catalogError }}</p>
             <article class="product-card product-card-premium" *ngFor="let product of pagedProducts; trackBy: trackProduct" [attr.data-product-id]="product.id">
               <div class="product-visual product-visual-premium" [attr.data-category]="categorySlug(product.category)">
                 <span class="product-image-skeleton" [class.image-ready]="imageLoaded.has(product.id)" [class.image-failed]="imageFailed.has(product.id)"></span>
@@ -99,7 +99,7 @@ const PAGE_SIZE = 12;
                   <span class="rating-stars" aria-hidden="true"><svg *ngFor="let star of stars" class="icon" [class.star-muted]="star > product.rating" aria-hidden="true"><use href="#icon-star" /></svg></span>
                   <b>{{ product.rating | number:'1.1-1' }}</b><span>({{ product.reviewCount }})</span>
                 </div>
-                <div class="product-name-row"><h3>{{ product.name }}</h3></div>
+                <div class="product-name-row"><h3><a [routerLink]="['/products', product.slug]">{{ product.name }}</a></h3></div>
                 <p class="product-description">{{ product.description }}</p>
                 <div class="product-price-row"><strong>{{ product.price | currency:'INR':'symbol':'1.0-0' }}</strong><del>{{ product.originalPrice | currency:'INR':'symbol':'1.0-0' }}</del><span class="price-save">Save {{ product.originalPrice - product.price | currency:'INR':'symbol':'1.0-0' }}</span></div>
                 <div class="eligibility-chip" [class.eligible]="meetsScoreGuide(product)" [class.needs-score]="needsHigherScore(product)" [class.score-unknown]="!hasTrustScore" [attr.aria-label]="eligibilityLabel(product)">
@@ -169,12 +169,12 @@ const PAGE_SIZE = 12;
   `
 })
 export class ProductsComponent implements OnInit, OnDestroy {
-  @ViewChild('productGrid') private productGrid?: ElementRef<HTMLElement>;
-  readonly categories = ['All', ...new Set(PRODUCTS.map((product) => product.category))];
+  categories = ['All'];
+  products: CatalogProduct[] = [];
   readonly stars = [1, 2, 3, 4, 5];
   readonly skeletonCards = [1, 2, 3, 4, 5, 6, 7, 8];
-  readonly catalogMinimum = Math.floor(Math.min(...PRODUCTS.map((product) => product.price)) / 500) * 500;
-  readonly catalogMaximum = Math.ceil(Math.max(...PRODUCTS.map((product) => product.price)) / 500) * 500;
+  readonly catalogMinimum = 0;
+  readonly catalogMaximum = 100000;
   selectedCategory = 'All';
   searchQuery = '';
   sortBy = 'featured';
@@ -189,24 +189,26 @@ export class ProductsComponent implements OnInit, OnDestroy {
   trustScore: number | null = null;
   scoreLoading = false;
   scoreError = '';
+  catalogError = '';
+  resultCount = 0;
   readonly imageLoaded = new Set<string>();
   readonly imageFailed = new Set<string>();
   private readonly wishlistedIds = new Set<string>(this.restoreWishlist());
-  private loadingTimer?: ReturnType<typeof setTimeout>;
   private addedTimer?: ReturnType<typeof setTimeout>;
+  private searchTimer?: ReturnType<typeof setTimeout>;
 
   constructor(
     readonly cart: CartService,
     readonly auth: AuthService,
     private readonly customers: CustomerService,
+    private readonly productService: ProductService,
     private readonly router: Router,
     private readonly changeDetector: ChangeDetectorRef
   ) {}
 
   ngOnInit(): void {
-    this.loadingTimer = setTimeout(() => {
-      this.catalogLoading = false;
-    }, 280);
+    this.loadCategories();
+    this.loadProducts();
 
     const customerId = this.auth.customerId();
     if (!customerId) return;
@@ -225,8 +227,8 @@ export class ProductsComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    if (this.loadingTimer) clearTimeout(this.loadingTimer);
     if (this.addedTimer) clearTimeout(this.addedTimer);
+    if (this.searchTimer) clearTimeout(this.searchTimer);
   }
 
   @HostListener('document:keydown', ['$event'])
@@ -237,30 +239,15 @@ export class ProductsComponent implements OnInit, OnDestroy {
   }
 
   get filteredProducts(): CatalogProduct[] {
-    const query = this.searchQuery.trim().toLowerCase();
-    const products = PRODUCTS.filter((product) =>
-      (this.selectedCategory === 'All' || product.category === this.selectedCategory) &&
-      product.price >= this.minimumPrice &&
-      product.price <= this.maximumPrice &&
-      (!query || `${product.name} ${product.category} ${product.description}`.toLowerCase().includes(query))
-    );
-
-    switch (this.sortBy) {
-      case 'price-low': products.sort((a, b) => a.price - b.price); break;
-      case 'price-high': products.sort((a, b) => b.price - a.price); break;
-      case 'rating': products.sort((a, b) => b.rating - a.rating); break;
-      case 'name': products.sort((a, b) => a.name.localeCompare(b.name)); break;
-    }
-    return products;
+    return this.products;
   }
 
   get pagedProducts(): CatalogProduct[] {
-    const start = (this.currentPage - 1) * PAGE_SIZE;
-    return this.filteredProducts.slice(start, start + PAGE_SIZE);
+    return this.filteredProducts;
   }
 
   get pageCount(): number {
-    return Math.max(1, Math.ceil(this.filteredProducts.length / PAGE_SIZE));
+    return Math.max(1, Math.ceil(this.resultCount / PAGE_SIZE));
   }
 
   get pages(): number[] {
@@ -293,18 +280,19 @@ export class ProductsComponent implements OnInit, OnDestroy {
   }
 
   applyFilters(): void {
-    const previousRects = this.captureCardRects();
     this.currentPage = 1;
-    this.changeDetector.detectChanges();
-    this.animateCardPositions(previousRects);
+    this.loadProducts();
+  }
+
+  scheduleSearch(): void {
+    if (this.searchTimer) clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => this.applyFilters(), 300);
   }
 
   setPage(page: number): void {
     if (page < 1 || page > this.pageCount || page === this.currentPage) return;
-    const previousRects = this.captureCardRects();
     this.currentPage = page;
-    this.changeDetector.detectChanges();
-    this.animateCardPositions(previousRects);
+    this.loadProducts();
   }
 
   clearFilters(): void {
@@ -314,6 +302,41 @@ export class ProductsComponent implements OnInit, OnDestroy {
     this.minimumPrice = this.catalogMinimum;
     this.maximumPrice = this.catalogMaximum;
     this.applyFilters();
+  }
+
+  private loadCategories(): void {
+    this.productService.categories().subscribe({
+      next: (categories) => { this.categories = ['All', ...categories]; },
+      error: (error: unknown) => { this.catalogError = errorMessage(error, 'Product categories could not be loaded.'); }
+    });
+  }
+
+  private loadProducts(): void {
+    this.catalogLoading = true;
+    this.catalogError = '';
+    this.productService.search({
+      q: this.searchQuery.trim() || undefined,
+      category: this.selectedCategory === 'All' ? undefined : this.selectedCategory,
+      minPrice: this.minimumPrice > 0 ? this.minimumPrice : undefined,
+      maxPrice: this.maximumPrice < this.catalogMaximum ? this.maximumPrice : undefined,
+      sort: this.sortBy,
+      page: this.currentPage,
+      limit: PAGE_SIZE
+    }).subscribe({
+      next: (result) => {
+        this.products = result.products;
+        this.resultCount = result.pagination.total;
+        this.catalogLoading = false;
+        this.changeDetector.markForCheck();
+      },
+      error: (error: unknown) => {
+        this.catalogError = errorMessage(error, 'Products could not be loaded. Please try again.');
+        this.products = [];
+        this.resultCount = 0;
+        this.catalogLoading = false;
+        this.changeDetector.markForCheck();
+      }
+    });
   }
 
   trackProduct(_index: number, product: CatalogProduct): string {
@@ -395,33 +418,6 @@ export class ProductsComponent implements OnInit, OnDestroy {
   goToCheckout(): void {
     void this.router.navigate(['/checkout'], {
       queryParams: { paymentOption: this.payLaterSelected ? 'pay_later' : null }
-    });
-  }
-
-  private captureCardRects(): Map<string, DOMRect> {
-    const rects = new Map<string, DOMRect>();
-    this.productGrid?.nativeElement.querySelectorAll<HTMLElement>('[data-product-id]').forEach((card) => {
-      const id = card.dataset['productId'];
-      if (id) rects.set(id, card.getBoundingClientRect());
-    });
-    return rects;
-  }
-
-  private animateCardPositions(previousRects: Map<string, DOMRect>): void {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    this.productGrid?.nativeElement.querySelectorAll<HTMLElement>('[data-product-id]').forEach((card) => {
-      const id = card.dataset['productId'];
-      const previous = id ? previousRects.get(id) : undefined;
-      if (!previous) return;
-      const current = card.getBoundingClientRect();
-      const x = previous.left - current.left;
-      const y = previous.top - current.top;
-      if (x || y) {
-        card.animate(
-          [{ transform: `translate(${x}px, ${y}px)` }, { transform: 'translate(0, 0)' }],
-          { duration: 280, easing: 'cubic-bezier(.22,1,.36,1)' }
-        );
-      }
     });
   }
 

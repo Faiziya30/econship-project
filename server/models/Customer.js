@@ -1,8 +1,14 @@
 const mongoose = require("mongoose");
 
 const CustomerSchema = new mongoose.Schema({
+  userId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "User",
+    unique: true,
+    sparse: true,
+  },
   name: String,
-  email: { type: String, unique: true },
+  email: { type: String, unique: true, lowercase: true, trim: true },
   phone: String,
   deviceId: String,
   createdAt: { type: Date, default: Date.now },

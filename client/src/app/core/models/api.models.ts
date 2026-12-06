@@ -13,6 +13,7 @@ export interface AuthResponse {
   token: string;
   user: AuthUser;
   customerId?: string;
+  merchantId?: string | null;
 }
 
 export interface ScoreRecord {
@@ -39,6 +40,8 @@ export interface CustomerRecord {
 
 export interface OrderRecord {
   _id: string;
+  orderNumber?: string;
+  total?: number;
   customerId?: string;
   items?: OrderItem[];
   amount?: number;
@@ -47,12 +50,15 @@ export interface OrderRecord {
   createdAt?: string;
   returnReason?: string;
   returnStatus?: string;
+  creditSnapshot?: { score?: number; level?: string; reasons?: string[] };
   [key: string]: unknown;
 }
 
 export interface OrderItem {
   productId: string;
   name: string;
+  title?: string;
+  image?: string;
   price: number;
   qty: number;
 }
@@ -102,7 +108,7 @@ export interface NotificationRecord {
 export interface CustomerProfileResponse {
   customer: CustomerRecord;
   latestScore?: ScoreRecord | null;
-  trend?: number[];
+  trend?: number | null;
   scoreHistory?: ScoreRecord[];
   orderStats?: Record<string, number>;
   recommendations?: string[];
@@ -115,7 +121,10 @@ export interface CustomerProfileResponse {
 }
 
 export interface RealtimeScoreRequest {
-  cart: { amount: number };
+  cart: {
+    items: Array<Pick<OrderItem, 'productId' | 'qty'> & Partial<Pick<OrderItem, 'name' | 'price'>>>;
+    amount?: number;
+  };
   paymentOption: PaymentOption;
   installmentConfig?: { count: number };
   payLaterDays?: number;
@@ -127,6 +136,16 @@ export interface RealtimeScoreResponse {
   level?: string;
   reasons?: Array<string | { feature?: string; text?: string }>;
   plan?: InstallmentPreview | null;
+  merchantDecisions?: MerchantPaymentDecision[];
+}
+
+export interface MerchantPaymentDecision {
+  merchantId: string;
+  storeName: string;
+  slug?: string;
+  total: number;
+  eligible: boolean;
+  minimumScore: number;
 }
 
 export interface InstallmentPreview {

@@ -93,7 +93,10 @@ const SAMPLE_SIGNALS: DashboardSignal[] = [
 @Injectable({ providedIn: 'root' })
 export class CustomerDashboardDataService {
   resolve(profile: CustomerProfileResponse | null): DashboardData {
-    const trend = profile?.trend ?? profile?.scoreHistory?.map((entry) => entry.score ?? 0);
+    const scoreHistory = profile?.scoreHistory
+      ?.map((entry) => entry.score)
+      .filter((score): score is number => typeof score === 'number' && Number.isFinite(score));
+    const trend = scoreHistory?.length ? scoreHistory : undefined;
     const score = profile?.latestScore?.score ?? profile?.customer?.score;
     const signals = profile?.boosterTasks?.map((task) => ({
       label: task.label ?? task.key,
@@ -106,8 +109,8 @@ export class CustomerDashboardDataService {
       score: score ?? trend?.at(-1) ?? 72,
       previousScore: trend?.at(-2) ?? 69,
       trend: trend ?? SAMPLE_TREND,
-      trendYear: profile?.scoreHistory && profile.scoreHistory.length >= 12
-        ? profile.scoreHistory.slice(-12).map((entry) => entry.score ?? 0)
+      trendYear: scoreHistory && scoreHistory.length >= 12
+        ? scoreHistory.slice(-12)
         : trend === undefined
           ? SAMPLE_YEAR_TREND
           : trend,

@@ -5,11 +5,11 @@ const sameId = (a, b) => {
 
 function canAccessCustomer(user = {}, targetCustomerId) {
   if (!user || !targetCustomerId) return false;
+  if (user.role === "admin") return true;
   if (user.role === "customer") {
     return sameId(user.customerId, targetCustomerId);
   }
-  // merchants and future admin roles can inspect any customer document
-  return true;
+  return false;
 }
 
 function requireCustomerAccess(req, res, targetCustomerId) {
@@ -25,4 +25,3 @@ function requireCustomerAccess(req, res, targetCustomerId) {
 }
 
 module.exports = { canAccessCustomer, requireCustomerAccess };
-

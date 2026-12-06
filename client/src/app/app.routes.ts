@@ -25,6 +25,16 @@ export const routes: Routes = [
     title: 'Shop | TradeTrust'
   },
   {
+    path: 'products/:slug',
+    loadComponent: () => import('./features/shop/product-detail.component').then((module) => module.ProductDetailComponent),
+    title: 'Product details | TradeTrust'
+  },
+  {
+    path: 'store/:slug',
+    loadComponent: () => import('./features/shop/store.component').then((module) => module.StoreComponent),
+    title: 'TradeTrust store'
+  },
+  {
     path: 'cart',
     loadComponent: () => import('./features/shop/cart.component').then((module) => module.CartComponent),
     title: 'Your cart | TradeTrust'
@@ -100,10 +110,37 @@ export const routes: Routes = [
       {
         path: 'merchant',
         loadComponent: () =>
-          import('./features/merchant/merchant-dashboard.component').then((module) => module.MerchantDashboardComponent),
+          import('./layout/merchant-workspace.component').then((module) => module.MerchantWorkspaceComponent),
         canActivate: [roleGuard],
         data: { roles: ['merchant'] },
-        title: 'Merchant intelligence | TradeTrust'
+        title: 'Merchant workspace | TradeTrust',
+        children: [
+          { path: '', pathMatch: 'full', redirectTo: 'overview' },
+          {
+            path: 'overview',
+            loadComponent: () =>
+              import('./features/merchant/merchant-dashboard.component').then((module) => module.MerchantDashboardComponent),
+            canActivate: [roleGuard],
+            data: { roles: ['merchant'] },
+            title: 'Merchant overview | TradeTrust'
+          },
+          {
+            path: 'orders',
+            loadComponent: () =>
+              import('./features/merchant/merchant-orders.component').then((module) => module.MerchantOrdersComponent),
+            canActivate: [roleGuard],
+            data: { roles: ['merchant'] },
+            title: 'Orders inbox | TradeTrust'
+          },
+          {
+            path: 'products',
+            loadComponent: () =>
+              import('./features/merchant/merchant-products.component').then((module) => module.MerchantProductsComponent),
+            canActivate: [roleGuard],
+            data: { roles: ['merchant'] },
+            title: 'Products | TradeTrust'
+          }
+        ]
       },
       {
         path: 'admin',

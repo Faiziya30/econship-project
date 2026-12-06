@@ -6,8 +6,7 @@ const connectToDB = async () => {
   const mongoUri = process.env.MONGO_URI;
 
   if (!mongoUri) {
-    logger.error("FATAL: MONGO_URI is not set. Add your MongoDB Atlas connection string to server/.env.");
-    process.exit(1);
+    throw new Error("MONGO_URI is required. Add a reachable MongoDB connection string to server/.env.");
   }
 
   try {
@@ -16,7 +15,7 @@ const connectToDB = async () => {
     return mongoose.connection;
   } catch (err) {
     logger.error({ err }, "MongoDB connection failed");
-    process.exit(1);
+    throw err;
   }
 };
 

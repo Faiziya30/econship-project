@@ -12,6 +12,9 @@ exports.payInstallment = async (req, res) => {
 
     const plan = await InstallmentPlan.findById(planId);
     if (!plan) return res.status(404).json({ message: "Plan not found" });
+    if (String(plan.customerId) !== String(customerId)) {
+      return res.status(403).json({ message: "Plan access denied" });
+    }
 
     // 🔥 PAY LATER → one-shot payment
     if (plan.type === "pay_later") {

@@ -1,10 +1,10 @@
 // controllers/merchantAdminController.js
-const User = require("../models/User"); // merchants+customers
 const Customer = require("../models/Customer");
+const Order = require("../models/Order");
 const Score = require("../models/Score");
 const InstallmentPlan = require("../models/InstallmentPlan");
 
-const logger = require('../middleware/logger');
+const logger = require("../middleware/logger");
 // mask helper
 function maskEmail(email) {
   if (!email) return "";
@@ -31,15 +31,17 @@ function maskName(n) {
 // POST /api/merchant/threshold
 async function setThreshold(req, res) {
   try {
-    const merchantUser = req.user;
     const { threshold } = req.body;
-    if (typeof threshold !== "number")
-      return res.status(400).json({ message: "threshold must be number" });
-    merchantUser.payLaterThreshold = threshold;
-    await merchantUser.save();
+    if (!Number.isInteger(threshold) || threshold < 0 || threshold > 100)
+      return res.status(400).json({ message: "threshold must be an integer from 0 to 100" });
+    const Merchant = require("../models/Merchant");
+    const merchant = await Merchant.findById(req.user.merchantId);
+    if (!merchant) return res.status(404).json({ message: "Merchant not found" });
+    merchant.payLaterThreshold = threshold;
+    await merchant.save();
     return res.json({
       success: true,
-      merchant: { id: merchantUser._id, payLaterThreshold: threshold },
+      merchant: { id: merchant._id, payLaterThreshold: merchant.payLaterThreshold },
     });
   } catch (err) {
     logger.error({ err }, 'setThreshold error');
@@ -50,23 +52,24 @@ async function setThreshold(req, res) {
 // GET /api/merchant/customers
 async function listCustomers(req, res) {
   try {
-    // find customers by your logic: either Customer model linked to User, or User role.
-    // Here we look up combined User model where role === 'customer' (adjust if your project stores separately)
-    const users = await User.find({ role: "customer" })
+    const customerIds = await Order.distinct("customerId", {
+      merchantId: String(req.user.merchantId),
+    });
+    const customers = await Customer.find({ _id: { $in: customerIds } })
       .lean()
       .limit(200)
       .sort({ createdAt: -1 });
-    // for each user, attach lastScore preview
     const results = [];
-    for (const u of users) {
-      const lastScore = await Score.findOne({ customerId: u._id })
+    for (const customer of customers) {
+      const lastScore = await Score.findOne({ customerId: customer._id })
         .sort({ createdAt: -1 })
         .lean();
-      const plans = await InstallmentPlan.find({ customerId: u._id }).lean();
+      const plans = await InstallmentPlan.find({ customerId: customer._id }).lean();
       results.push({
-        id: u._id,
-        name: maskName(u.name),
-        email: maskEmail(u.email),
+        id: customer._id,
+        _id: customer._id,
+        name: maskName(customer.name),
+        email: maskEmail(customer.email),
         lastScore: lastScore?.score ?? null,
         lastScoreAt: lastScore?.createdAt ?? null,
         activePlans: plans.filter((p) => p.status === "active").length,
@@ -83,8 +86,13 @@ async function listCustomers(req, res) {
 async function getCustomerSummary(req, res) {
   try {
     const { customerId } = req.params;
-    const u = await User.findById(customerId).lean();
-    if (!u) return res.status(404).json({ message: "not found" });
+    const merchantOrders = await Order.exists({
+      customerId,
+      merchantId: String(req.user.merchantId),
+    });
+    if (!merchantOrders) return res.status(404).json({ message: "not found" });
+    const customer = await Customer.findById(customerId).lean();
+    if (!customer) return res.status(404).json({ message: "not found" });
 
     const lastScore = await Score.findOne({ customerId })
       .sort({ createdAt: -1 })
@@ -92,9 +100,10 @@ async function getCustomerSummary(req, res) {
     const plans = await InstallmentPlan.find({ customerId }).lean();
     // mask sensitive user data
     const safe = {
-      id: u._id,
-      name: maskName(u.name),
-      email: maskEmail(u.email),
+      id: customer._id,
+      _id: customer._id,
+      name: maskName(customer.name),
+      email: maskEmail(customer.email),
       lastScore: lastScore?.score ?? null,
       lastScoreAt: lastScore?.createdAt ?? null,
       plans: plans.map((p) => ({

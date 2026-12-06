@@ -7,7 +7,7 @@ import {
   InstallmentPlan,
   NotificationRecord
 } from '../models/api.models';
-import { Observable } from 'rxjs';
+import { map, Observable } from 'rxjs';
 
 @Injectable({ providedIn: 'root' })
 export class CustomerService {
@@ -20,7 +20,9 @@ export class CustomerService {
   }
 
   installments(customerId: string): Observable<InstallmentPlan[]> {
-    return this.http.get<InstallmentPlan[]>(`${this.baseUrl}/${customerId}/installments`);
+    return this.http
+      .get<{ data: InstallmentPlan[] }>(`${this.baseUrl}/${customerId}/installments`)
+      .pipe(map((response) => response.data));
   }
 
   scoreDetails(customerId: string): Observable<{
