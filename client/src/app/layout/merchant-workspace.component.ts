@@ -11,7 +11,11 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
       <nav class="merchant-workspace-nav" aria-label="Merchant workspace">
         <a routerLink="/workspace/merchant/overview" routerLinkActive="active">Overview</a>
         <a routerLink="/workspace/merchant/orders" routerLinkActive="active">Orders inbox</a>
+        <a routerLink="/workspace/merchant/policy" routerLinkActive="active">Credit policy</a>
+        <a routerLink="/workspace/merchant/customers" routerLinkActive="active">Customers</a>
         <a routerLink="/workspace/merchant/products" routerLinkActive="active">Products</a>
+        <a routerLink="/workspace/merchant/payouts" routerLinkActive="active">Payouts</a>
+        <a routerLink="/workspace/merchant/returns" routerLinkActive="active">Returns</a>
       </nav>
       <router-outlet />
     </div>

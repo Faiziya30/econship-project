@@ -1,5 +1,6 @@
 import { CommonModule, CurrencyPipe, JsonPipe } from '@angular/common';
-import { Component, OnInit } from '@angular/core';
+import { Component, ElementRef, OnInit, ViewChild } from '@angular/core';
+import { Chart } from 'chart.js/auto';
 import { FormsModule } from '@angular/forms';
 import {
   MerchantCustomer,
@@ -28,6 +29,7 @@ import { errorMessage } from '../../core/utils/error-message';
           <article class="merchant-metric"><span class="eyebrow">ON-TIME PAYMENT RATE</span><strong>{{ ratePercent(dashboard.onTimeRate) }}</strong><small>Recorded account history</small></article>
           <article class="merchant-metric risk-metric"><span class="eyebrow">PORTFOLIO RISK</span><div class="risk-pills"><span class="risk-low">{{ dashboard.buckets?.lowRisk ?? '—' }} low</span><span class="risk-mid">{{ dashboard.buckets?.mediumRisk ?? '—' }} medium</span><span class="risk-high">{{ dashboard.buckets?.highRisk ?? '—' }} high</span></div><small>Backend scoring buckets</small></article>
         </section>
+        <section class="surface-panel analytics-panel"><div class="panel-heading"><div><p class="eyebrow">30-DAY ANALYTICS</p><h2>Revenue and order mix</h2></div></div><canvas #analyticsChart aria-label="30-day revenue chart"></canvas></section>
         <section class="merchant-actions-panel surface-panel">
           <div class="panel-heading"><div><p class="eyebrow">MERCHANT POLICY</p><h2>Pay-later threshold</h2></div></div>
           <p>Update the score threshold for your merchant account using the role-protected merchant endpoint.</p>
@@ -95,6 +97,8 @@ export class MerchantDashboardComponent implements OnInit {
   notifyMessage = '';
   notifying = false;
   resolvingId: string | null = null;
+  @ViewChild('analyticsChart') analyticsChart?: ElementRef<HTMLCanvasElement>;
+  private chart?: Chart;
 
   constructor(
     private readonly auth: AuthService,
@@ -134,6 +138,23 @@ export class MerchantDashboardComponent implements OnInit {
     this.orderService.pendingReturns().subscribe({
       next: (result) => { this.pendingReturns = result.orders; },
       error: (error: unknown) => { this.actionError = errorMessage(error, 'Could not load the return queue.'); }
+    });
+    this.merchantService.analytics('30d').subscribe({
+      next: (result) => setTimeout(() => this.renderAnalytics(result.analytics), 0),
+      error: () => { /* Analytics are supplementary; core metrics remain available. */ }
+    });
+  }
+
+  private renderAnalytics(analytics: { revenueByDay:Array<{_id:string;revenue:number;orders:number}> }): void {
+    if (!this.analyticsChart) return;
+    this.chart?.destroy();
+    this.chart = new Chart(this.analyticsChart.nativeElement, {
+      type: 'line',
+      data: {
+        labels: analytics.revenueByDay.map((item) => item._id),
+        datasets: [{ label: 'Revenue (₹)', data: analytics.revenueByDay.map((item) => item.revenue), borderColor: '#08774f', backgroundColor: 'rgba(8,119,79,.12)', fill: true, tension: .35 }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: true } } }
     });
   }
 

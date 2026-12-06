@@ -6,7 +6,13 @@
     "start": "ng serve",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
-    "test": "ng test --watch=false --browsers=ChromeHeadless"
+    "test": "ng test --watch=false --browsers=ChromeHeadless",
+    "e2e": "playwright test",
+    "e2e:headed": "playwright test --headed",
+    "test:coverage": "ng test --watch=false --browsers=ChromeHeadless --code-coverage",
+    "prestart": "node scripts/configure-runtime.js",
+    "prebuild": "node scripts/configure-runtime.js",
+    "e2e:install": "playwright install chromium"
   },
   "prettier": {
     "printWidth": 100,
@@ -28,6 +34,7 @@
     "@angular/forms": "^20.3.0",
     "@angular/platform-browser": "^20.3.0",
     "@angular/router": "^20.3.0",
+    "chart.js": "^4.6.3",
     "rxjs": "~7.8.0",
     "socket.io-client": "^4.8.4",
     "tslib": "^2.3.0",
@@ -37,6 +44,7 @@
     "@angular/build": "^20.3.43",
     "@angular/cli": "^20.3.43",
     "@angular/compiler-cli": "^20.3.0",
+    "@playwright/test": "^1.65.2",
     "@types/jasmine": "~5.1.0",
     "jasmine-core": "~5.9.0",
     "karma": "~6.4.0",

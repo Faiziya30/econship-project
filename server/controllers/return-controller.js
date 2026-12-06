@@ -2,6 +2,8 @@ const Order = require("../models/Order");
 const Customer = require("../models/Customer");
 const ScoringEvent = require("../models/ScoringEvent");
 const { updateScore } = require("../lib/scoringEngine");
+const Product = require("../models/Product");
+const AuditLog = require("../models/AuditLog");
 
 async function updateCustomerScore(order, eventType) {
   const customer = await Customer.findById(order.customerId);
@@ -45,6 +47,7 @@ async function requestReturn(req, res) {
 
   order.returnStatus = "requested";
   order.returnReason = req.body.reason || "";
+  order.returnPhotos = Array.isArray(req.body.photos) ? req.body.photos.slice(0, 5) : [];
   order.returnRequestedAt = new Date();
   await order.save();
 
@@ -71,6 +74,23 @@ async function resolveReturn(req, res, status) {
   if (status === "approved") {
     order.status = "returned";
     order.returnApprovedAt = new Date();
+    order.refundStatus = "refunded";
+
+    for (const item of order.items || []) {
+      if (!item.productId) continue;
+      await Product.updateOne(
+        { _id: item.productId, merchantId: req.user.merchantId },
+        { $inc: { stock: item.qty || 1 } }
+      );
+    }
+
+    if (!order.creditSnapshot?.creditReleased && Number(order.creditSnapshot?.reservedCredit || 0) > 0) {
+      await Customer.updateOne(
+        { _id: order.customerId },
+        { $inc: { availableCredit: Number(order.creditSnapshot.reservedCredit) } }
+      );
+      order.creditSnapshot.creditReleased = true;
+    }
   }
   await order.save();
 
@@ -78,6 +98,15 @@ async function resolveReturn(req, res, status) {
     await updateCustomerScore(order, "order_returned");
     await recordProcessedEvent(order, "order_returned", { orderId: order._id });
   }
+
+  await AuditLog.create({
+    actorId: req.user.userId,
+    actorRole: "merchant",
+    action: `return.${status}`,
+    resourceType: "order",
+    resourceId: String(order._id),
+    details: { returnStatus: status, refundStatus: order.refundStatus || null, restocked: status === "approved" },
+  });
 
   return res.json({ success: true, order });
 }

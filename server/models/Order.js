@@ -3,7 +3,7 @@ const mongoose = require("mongoose");
 const { Schema } = mongoose;
 
 const ItemSchema = new Schema({
-  productId: String,
+  productId: { type: Schema.Types.ObjectId, ref: "Product", required: true },
   name: String,
   title: String,
   image: String,
@@ -19,8 +19,8 @@ const OrderSchema = new Schema(
       required: true,
     },
     orderNumber: { type: String, unique: true, sparse: true, index: true },
-    parentCheckoutId: { type: String, index: true },
-    merchantId: { type: String, default: "demo-store" },
+    parentCheckoutId: { type: String },
+    merchantId: { type: Schema.Types.ObjectId, ref: "Merchant", required: true },
     items: { type: [ItemSchema], default: [] },
     amount: { type: Number, required: true },
     paymentOption: {
@@ -44,6 +44,7 @@ const OrderSchema = new Schema(
         "cancelled",
         "returned",
         "pending",
+        "payment_pending",
         "installment_pending",
         "installment_partial",
         "installment_completed",
@@ -74,10 +75,18 @@ const OrderSchema = new Schema(
     paymentStatus: { type: String, default: "pending" },
     trackingId: { type: String, default: "" },
     estimatedDelivery: Date,
+    reservationExpiresAt: Date,
     creditSnapshot: {
       score: Number,
       level: String,
-      reasons: [String],
+      decision: { type: String, enum: ["auto_approve", "manual_review", "deposit_required", "decline"] },
+      reasons: [{ code: String, message: String, severity: String }],
+      creditLimit: Number,
+      availableCredit: Number,
+      reservedCredit: { type: Number, min: 0, default: 0 },
+      creditOutstanding: { type: Number, min: 0, default: 0 },
+      creditReleased: { type: Boolean, default: false },
+      releasedPaymentKeys: { type: [String], default: [] },
     },
     returnStatus: {
       type: String,
@@ -85,10 +94,16 @@ const OrderSchema = new Schema(
       default: "none",
     },
     returnReason: { type: String, default: "" },
+    returnPhotos: { type: [String], default: [] },
     returnRequestedAt: Date,
     returnApprovedAt: Date,
+    refundStatus: { type: String, enum: ["none", "requested", "pending", "refunded", "rejected"], default: "none" },
   },
   { timestamps: true }
 );
+
+OrderSchema.index({ merchantId: 1, status: 1, createdAt: -1 });
+OrderSchema.index({ customerId: 1, createdAt: -1 });
+OrderSchema.index({ parentCheckoutId: 1, customerId: 1 });
 
 module.exports = mongoose.models.Order || mongoose.model("Order", OrderSchema);

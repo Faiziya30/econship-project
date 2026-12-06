@@ -133,6 +133,38 @@ export const routes: Routes = [
             title: 'Orders inbox | TradeTrust'
           },
           {
+            path: 'policy',
+            loadComponent: () =>
+              import('./features/merchant/merchant-policy.component').then((module) => module.MerchantPolicyComponent),
+            canActivate: [roleGuard],
+            data: { roles: ['merchant'] },
+            title: 'Credit policy | TradeTrust'
+          },
+          {
+            path: 'customers',
+            loadComponent: () =>
+              import('./features/merchant/merchant-customers.component').then((module) => module.MerchantCustomersComponent),
+            canActivate: [roleGuard],
+            data: { roles: ['merchant'] },
+            title: 'Customers | TradeTrust'
+          },
+          {
+            path: 'payouts',
+            loadComponent: () =>
+              import('./features/merchant/merchant-payouts.component').then((module) => module.MerchantPayoutsComponent),
+            canActivate: [roleGuard],
+            data: { roles: ['merchant'] },
+            title: 'Payouts | TradeTrust'
+          },
+          {
+            path: 'returns',
+            loadComponent: () =>
+              import('./features/merchant/merchant-returns.component').then((module) => module.MerchantReturnsComponent),
+            canActivate: [roleGuard],
+            data: { roles: ['merchant'] },
+            title: 'Returns | TradeTrust'
+          },
+          {
             path: 'products',
             loadComponent: () =>
               import('./features/merchant/merchant-products.component').then((module) => module.MerchantProductsComponent),
@@ -152,5 +184,10 @@ export const routes: Routes = [
       }
     ]
   },
-  { path: '**', redirectTo: '' }
+  {
+    path: '404',
+    loadComponent: () => import('./features/not-found.component').then((module) => module.NotFoundComponent),
+    title: 'Page not found | TradeTrust'
+  },
+  { path: '**', redirectTo: '/404' }
 ];
