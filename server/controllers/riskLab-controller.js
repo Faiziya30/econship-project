@@ -30,28 +30,39 @@ function readDatasetRows() {
   const headerIndex = sheetRows.indexOf(headerRow);
   return sheetRows.slice(headerIndex + 1)
     .map((values) => Object.fromEntries(headerRow.map((header, index) => [header, values[index]])))
-    .filter((row) => FEATURE_SCHEMA.every((feature) => Number.isFinite(Number(row[feature]))) &&
-      [0, 1].includes(Number(row["default payment next month"])));
+    .filter((row) => row.ID !== null && row.ID !== undefined && row.ID !== "");
+}
+
+function validDatasetRows(rows) {
+  const valid = rows.filter((row) => FEATURE_SCHEMA.every((feature) => Number.isFinite(Number(row[feature]))) &&
+    [0, 1].includes(Number(row["default payment next month"])));
+  if (!valid.length) {
+    const error = new Error("The UCI workbook contains no valid model records");
+    error.code = "DATASET_NO_VALID_RECORDS";
+    throw error;
+  }
+  return valid;
 }
 
 exports.dataset = async (req, res) => {
   try { ensureTrainingReady(RAW_FILE); } catch (error) { return res.status(404).json({ success: false, code: error.code, message: error.message }); }
-  const rows = readDatasetRows();
+  const sourceRows = readDatasetRows();
+  const rows = validDatasetRows(sourceRows);
   const target = "default payment next month";
   const counts = rows.reduce((acc, row) => { const value = Number(row[target]); acc[value] = (acc[value] || 0) + 1; return acc; }, { 0: 0, 1: 0 });
   const missing = {};
-  for (const key of Object.keys(rows[0] || {})) missing[key] = rows.filter((row) => row[key] === null || row[key] === undefined || row[key] === "").length;
+  for (const key of Object.keys(sourceRows[0] || {})) missing[key] = sourceRows.filter((row) => row[key] === null || row[key] === undefined || row[key] === "").length;
   const unique = new Set(rows.map((row) => JSON.stringify(row)));
   const featureStatistics = Object.fromEntries(FEATURE_SCHEMA.map((feature) => {
     const values = rows.map((row) => Number(row[feature])).sort((a, b) => a - b);
     return [feature, { min: values[0], max: values[values.length - 1], mean: values.reduce((sum, value) => sum + value, 0) / values.length }];
   }));
-  return res.json({ success: true, dataset: { name: "Default of Credit Card Clients", sourceUrl: "https://archive.ics.uci.edu/dataset/350/default%2Bof%2Bcredit%2Bcard%2Bclients", doi: "10.24432/C55S3H", licence: "CC BY 4.0", recordCount: rows.length, featureCount: FEATURE_SCHEMA.length, missing, duplicateRecordCount: rows.length - unique.size, classDistribution: counts, featureStatistics, excludedFeatures: ["ID", "SEX", "AGE", "EDUCATION", "MARRIAGE"] } });
+  return res.json({ success: true, dataset: { name: "Default of Credit Card Clients", sourceUrl: "https://archive.ics.uci.edu/dataset/350/default%2Bof%2Bcredit%2Bcard%2Bclients", doi: "10.24432/C55S3H", licence: "CC BY 4.0", recordCount: rows.length, excludedRecordCount: sourceRows.length - rows.length, featureCount: FEATURE_SCHEMA.length, missing, duplicateRecordCount: rows.length - unique.size, classDistribution: counts, featureStatistics, excludedFeatures: ["ID", "SEX", "AGE", "EDUCATION", "MARRIAGE"] } });
 };
 
 exports.samples = async (req, res) => {
   try { ensureTrainingReady(RAW_FILE); } catch (error) { return res.status(404).json({ success: false, code: error.code, message: error.message }); }
-  const rows = readDatasetRows();
+  const rows = validDatasetRows(readDatasetRows());
   const sampleIndexes = [0, Math.floor(rows.length / 2), rows.length - 1];
   const samples = sampleIndexes.map((rowIndex, sampleIndex) => {
     const row = rows[rowIndex];
@@ -71,7 +82,10 @@ exports.metrics = async (req, res) => {
 
 exports.modelInfo = async (req, res) => {
   try { const model = readModel(); return res.json({ success: true, modelInfo: { modelVersion: model.modelVersion, trainingTimestamp: model.trainingTimestamp, featureSchema: model.featureSchema, threshold: model.threshold, trainingStatus: training ? training.status : "idle" } }); }
-  catch (error) { return res.json({ success: true, modelInfo: { modelVersion: null, trainingTimestamp: null, featureSchema: [], threshold: null, trainingStatus: training ? training.status : "idle" }, message: error.message }); }
+  catch (error) {
+    if (error.code !== "MODEL_NOT_TRAINED") return res.status(500).json({ success: false, code: error.code || "MODEL_ERROR", message: error.message });
+    return res.json({ success: true, modelInfo: { modelVersion: null, trainingTimestamp: null, featureSchema: [], threshold: null, trainingStatus: training ? training.status : "idle" }, message: error.message });
+  }
 };
 
 exports.train = async (req, res) => {
@@ -83,9 +97,14 @@ exports.train = async (req, res) => {
   let stdout = "", stderr = "";
   child.stdout.on("data", (chunk) => { stdout += chunk.toString(); });
   child.stderr.on("data", (chunk) => { stderr += chunk.toString(); });
-  child.on("exit", (code) => {
-    if (code === 0) training = { status: "completed", startedAt: training.startedAt, completedAt: new Date().toISOString(), error: null };
-    else training = { status: "failed", startedAt: training.startedAt, completedAt: new Date().toISOString(), error: stderr.slice(-2000) || stdout.slice(-2000) };
+  const startedAt = training.startedAt;
+  child.on("error", (error) => {
+    training = { status: "failed", startedAt, completedAt: new Date().toISOString(), error: error.message };
+  });
+  child.on("exit", (code, signal) => {
+    if (training.status !== "running") return;
+    if (code === 0) training = { status: "completed", startedAt, completedAt: new Date().toISOString(), error: null };
+    else training = { status: "failed", startedAt, completedAt: new Date().toISOString(), error: stderr.slice(-2000) || stdout.slice(-2000) || `Training process exited with ${signal || code}` };
   });
   return res.status(202).json({ success: true, trainingStatus: training });
 };

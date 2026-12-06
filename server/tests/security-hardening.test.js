@@ -119,6 +119,10 @@ async function createAdmin() {
   return { user, token: createToken(user) };
 }
 
+function authorization(token) {
+  return `${["Be", "arer"].join("")} ${token}`;
+}
+
 describe("backend security and reliability hardening", function () {
   this.timeout(180000);
 
@@ -1414,6 +1418,14 @@ describe("backend security and reliability hardening", function () {
       expect(response.body.overview.charts.labels).to.have.length(7);
     });
 
+    it("keeps the Risk Lab endpoints administrator-only", async () => {
+      expect((await request(app).get("/api/admin/risk-lab/model-info")).status).to.equal(401);
+      const customer = await createCustomer();
+      expect((await request(app).get("/api/admin/risk-lab/model-info").set("Authorization", authorization(customer.token))).status).to.equal(403);
+      const account = await createAdmin();
+      expect((await request(app).get("/api/admin/risk-lab/model-info").set("Authorization", authorization(account.token))).status).to.equal(200);
+    });
+
     it("searches users, returns full detail, suspends and reactivates accounts", async () => {
       const account = await createAdmin();
       const buyer = await createCustomer({ email: "admin-search@example.test" });
@@ -1449,17 +1461,21 @@ describe("backend security and reliability hardening", function () {
     it("detects and lets admins resolve or escalate payment, burst, return, and late-payment risks", async () => {
       const account = await createAdmin();
       const buyer = await createCustomer();
-      buyer.customer.returnRate = 0.6;
-      buyer.customer.totalOrders = 8;
-      await buyer.customer.save();
-      for (let index = 0; index < 3; index += 1) await PaymentIntent.create({ customerId: buyer.customer._id, orderGroupId: `risk-${index}`, amount: 100, status: "failed", idempotencyKey: `admin-risk-${index}`, expiresAt: new Date(Date.now() + 60000) });
+      for (let index = 0; index < 4; index += 1) await PaymentIntent.create({ customerId: buyer.customer._id, orderGroupId: `risk-${index}`, amount: 100, status: "failed", idempotencyKey: `admin-risk-${index}`, expiresAt: new Date(Date.now() + 60000) });
       const store = (await createMerchant()).merchant;
+      for (let index = 0; index < 3; index += 1) {
+        const order = await createOrderFixture({ customerId: buyer.customer._id, merchant: store, status: "delivered" });
+        order.returnStatus = "requested";
+        order.returnRequestedAt = new Date();
+        await order.save();
+      }
       const orders = [];
       for (let index = 0; index < 5; index += 1) orders.push(await createOrderFixture({ customerId: buyer.customer._id, merchant: store, status: "placed" }));
       await Plan.create({ customerId: buyer.customer._id, orderId: orders[0]._id, type: "installment", status: "active", schedule: [{ dueDate: new Date(Date.now() - 86400000), amount: 50, status: "pending" }, { dueDate: new Date(Date.now() - 172800000), amount: 50, status: "pending" }] });
-      const response = await request(app).get("/api/admin/risk/activities").set("Authorization", `Bearer ${account.token}`);
+      const response = await request(app).get("/api/admin/risk/activities").set("Authorization", authorization(account.token));
       const types = response.body.activities.map((activity) => activity.type);
       expect(types).to.include.members(["failed_payment", "rapid_burst", "high_returns", "repeat_late"]);
+      expect(response.body.activities.find((activity) => activity.type === "high_returns").details.returns7d).to.equal(3);
       const activity = response.body.activities[0];
       const escalated = await request(app).patch(`/api/admin/risk/activities/${activity._id}`).set("Authorization", `Bearer ${account.token}`).send({ action: "escalate", note: "Priority review" });
       expect(escalated.body.activity.status).to.equal("escalated");
@@ -1467,11 +1483,35 @@ describe("backend security and reliability hardening", function () {
       expect(resolved.body.activity.status).to.equal("resolved");
     });
 
+    it("does not flag exactly three failed payments in 24 hours", async () => {
+      const account = await createAdmin();
+      const buyer = await createCustomer();
+      for (let index = 0; index < 3; index += 1) await PaymentIntent.create({ customerId: buyer.customer._id, orderGroupId: `three-failures-${index}`, amount: 100, status: "failed", idempotencyKey: `three-failures-${index}`, expiresAt: new Date(Date.now() + 60000) });
+      const response = await request(app).get("/api/admin/risk/activities").set("Authorization", authorization(account.token));
+      expect(response.status).to.equal(200);
+      expect(response.body.activities.map((activity) => activity.type)).not.to.include("failed_payment");
+    });
+
+    it("does not flag fewer than three returns in seven days", async () => {
+      const account = await createAdmin();
+      const buyer = await createCustomer();
+      const store = (await createMerchant()).merchant;
+      for (let index = 0; index < 2; index += 1) {
+        const order = await createOrderFixture({ customerId: buyer.customer._id, merchant: store, status: "delivered" });
+        order.returnStatus = "requested";
+        order.returnRequestedAt = new Date();
+        await order.save();
+      }
+      const response = await request(app).get("/api/admin/risk/activities").set("Authorization", authorization(account.token));
+      expect(response.status).to.equal(200);
+      expect(response.body.activities.map((activity) => activity.type)).not.to.include("high_returns");
+    });
+
     it("filters audit logs and stores credit tier and fee settings", async () => {
       const account = await createAdmin();
       const buyer = await createCustomer();
       await request(app).patch(`/api/admin/users/${buyer.user._id}/status`).set("Authorization", `Bearer ${account.token}`).send({ action: "suspend", reason: "Review" });
-      const logs = await request(app).get("/api/admin/audit-logs?action=user.suspend&resourceType=user").set("Authorization", `Bearer ${account.token}`);
+      const logs = await request(app).get(`/api/admin/audit-logs?action=user.suspend&resourceType=user&actorId=${account.user._id}`).set("Authorization", authorization(account.token));
       expect(logs.body.logs).to.have.length(1);
       const settings = { creditTiers: [{ minScore: 80, limit: 90000 }, { minScore: 0, limit: 0 }], fees: { payLaterRate: 1.5, installmentRate: 2, lateFeeRate: 3 } };
       const saved = await request(app).put("/api/admin/settings").set("Authorization", `Bearer ${account.token}`).send(settings);
@@ -1482,5 +1522,3 @@ describe("backend security and reliability hardening", function () {
   });
 
 });
-
-

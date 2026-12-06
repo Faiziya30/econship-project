@@ -22,6 +22,7 @@ export interface AdminOrder { _id: string; orderNumber?: string; amount?: number
 export interface AdminRisk { _id: string; type: string; status: string; details?: Record<string, unknown>; createdAt: string; customerId?: { name?: string; email?: string } | string; }
 export interface AdminSettings { creditTiers: Array<{ minScore: number; limit: number }>; fees: { payLaterRate: number; installmentRate: number; lateFeeRate: number }; }
 export interface AdminLog { _id: string; action: string; resourceType: string; resourceId: string; actorId: string; actorRole: string; details?: Record<string, unknown>; createdAt: string; }
+export interface RiskPrediction { probability: number; riskCategory: string; threshold: number; modelVersion: string; trainingTimestamp: string; disclaimer: string; contributions: Array<{ feature: string; rawValue: number; clippedValue: number; coefficient: number; contribution: number }>; }
 
 @Injectable({ providedIn: 'root' })
 export class AdminService {
@@ -44,7 +45,7 @@ export class AdminService {
   cancelOrder(orderId: string, note: string): Observable<{ success: boolean }> { return this.http.patch<{ success: boolean }>(`${this.baseUrl}/orders/${encodeURIComponent(orderId)}/cancel`, { note }); }
   riskActivities(filters: { status?: string; type?: string } = {}): Observable<{ activities: AdminRisk[] }> { return this.http.get<{ activities: AdminRisk[] }>(`${this.baseUrl}/risk/activities`, { params: this.params(filters) }); }
   updateRisk(id: string, action: 'resolve' | 'escalate', note: string): Observable<{ success: boolean }> { return this.http.patch<{ success: boolean }>(`${this.baseUrl}/risk/activities/${encodeURIComponent(id)}`, { action, note }); }
-  auditLogs(filters: { action?: string; resourceType?: string; from?: string; to?: string } = {}): Observable<{ logs: AdminLog[] }> { return this.http.get<{ logs: AdminLog[] }>(`${this.baseUrl}/audit-logs`, { params: this.params(filters) }); }
+  auditLogs(filters: { actorId?: string; action?: string; resourceType?: string; from?: string; to?: string } = {}): Observable<{ logs: AdminLog[] }> { return this.http.get<{ logs: AdminLog[] }>(`${this.baseUrl}/audit-logs`, { params: this.params(filters) }); }
   settings(): Observable<{ settings: AdminSettings }> { return this.http.get<{ settings: AdminSettings }>(`${this.baseUrl}/settings`); }
   saveSettings(settings: AdminSettings): Observable<{ settings: AdminSettings }> { return this.http.put<{ settings: AdminSettings }>(`${this.baseUrl}/settings`, settings); }
   riskDataset(): Observable<{ success: boolean; dataset: Record<string, unknown> }> { return this.http.get<{ success: boolean; dataset: Record<string, unknown> }>(`${this.baseUrl}/risk-lab/dataset`); }
@@ -53,5 +54,5 @@ export class AdminService {
   riskModelInfo(): Observable<{ success: boolean; modelInfo: { modelVersion: string|null; trainingTimestamp: string|null; featureSchema: string[]; threshold: number|null; trainingStatus: string } }> { return this.http.get<any>(`${this.baseUrl}/risk-lab/model-info`); }
   trainRiskModel(): Observable<{ success: boolean; trainingStatus: Record<string, unknown> }> { return this.http.post<{ success: boolean; trainingStatus: Record<string, unknown> }>(`${this.baseUrl}/risk-lab/train`, {}); }
   riskTrainingStatus(): Observable<{ success: boolean; trainingStatus: Record<string, unknown> }> { return this.http.get<{ success: boolean; trainingStatus: Record<string, unknown> }>(`${this.baseUrl}/risk-lab/training-status`); }
-  riskPredict(values: Record<string, number>): Observable<{ success: boolean; prediction: Record<string, unknown> }> { return this.http.post<{ success: boolean; prediction: Record<string, unknown> }>(`${this.baseUrl}/risk-lab/predict`, values); }
+  riskPredict(values: Record<string, number>): Observable<{ success: boolean; prediction: RiskPrediction }> { return this.http.post<{ success: boolean; prediction: RiskPrediction }>(`${this.baseUrl}/risk-lab/predict`, values); }
 }

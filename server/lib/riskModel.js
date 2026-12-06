@@ -29,9 +29,25 @@ function readModel() {
   }
   let model;
   try { model = JSON.parse(fs.readFileSync(MODEL_FILE, "utf8")); }
-  catch (error) { throw new Error("Risk model file is malformed"); }
-  if (!model.featureSchema?.length || !Array.isArray(model.coefficients) || model.coefficients.length !== model.featureSchema.length) {
+  catch { throw new Error("Risk model file is malformed"); }
+  return validateModel(model);
+}
+
+function validateModel(model) {
+  if (!model || !Array.isArray(model.featureSchema) || !model.featureSchema.length ||
+    new Set(model.featureSchema).size !== model.featureSchema.length ||
+    !Array.isArray(model.coefficients) || model.coefficients.length !== model.featureSchema.length ||
+    !model.preprocessing || !Number.isFinite(model.intercept) ||
+    !Number.isFinite(model.threshold) || model.threshold < 0 || model.threshold > 1 ||
+    !model.coefficients.every(Number.isFinite)) {
     throw new Error("Risk model file is invalid");
+  }
+  for (const name of model.featureSchema) {
+    const prep = model.preprocessing[name];
+    if (!prep || !Number.isFinite(prep.mean) || !Number.isFinite(prep.std) || prep.std <= 0 ||
+      !Number.isFinite(prep.p01) || !Number.isFinite(prep.p99) || prep.p01 > prep.p99) {
+      throw new Error(`Risk model preprocessing is invalid for ${name}`);
+    }
   }
   return model;
 }
@@ -48,20 +64,20 @@ function predict(model, values) {
   const contributions = [];
   for (let i = 0; i < featureNames.length; i += 1) {
     const name = featureNames[i];
-    const raw = Number(values[name]);
-    if (!Number.isFinite(raw)) throw new Error(`Missing or invalid value for ${name}`);
-    const mean = Number(model.preprocessing[name].mean);
-    const std = Number(model.preprocessing[name].std || 1);
-    const scaled = (raw - mean) / std;
+    const raw = values[name];
+    if (typeof raw !== "number" || !Number.isFinite(raw)) throw new Error(`Missing or invalid value for ${name}`);
+    const prep = model.preprocessing[name];
+    const clipped = Math.max(prep.p01, Math.min(prep.p99, raw));
+    const scaled = (clipped - prep.mean) / prep.std;
     const contribution = Number(model.coefficients[i]) * scaled;
     logit += contribution;
-    contributions.push({ feature: name, rawValue: raw, coefficient: Number(model.coefficients[i]), contribution });
+    contributions.push({ feature: name, rawValue: raw, clippedValue: clipped, coefficient: Number(model.coefficients[i]), contribution });
   }
   const probability = sigmoid(logit);
-  const threshold = Number(model.threshold || 0.5);
+  const threshold = model.threshold;
   const riskCategory = probability >= threshold + 0.15 ? "high" : probability >= threshold ? "medium" : "low";
   contributions.sort((a, b) => Math.abs(b.contribution) - Math.abs(a.contribution));
   return { probability, riskCategory, threshold, modelVersion: model.modelVersion, trainingTimestamp: model.trainingTimestamp, contributions: contributions.slice(0, 5) };
 }
 
-module.exports = { MODEL_FILE, ensureTrainingReady, readModel, writeModel, predict, sigmoid };
+module.exports = { MODEL_FILE, ensureTrainingReady, readModel, validateModel, writeModel, predict, sigmoid };

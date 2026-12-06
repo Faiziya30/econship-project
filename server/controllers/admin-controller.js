@@ -252,7 +252,7 @@ async function detectActivities() {
   const day = now.toISOString().slice(0, 10);
   const since = new Date(now.getTime() - 24 * 60 * 60 * 1000);
   const candidates = [];
-  const failed = await PaymentIntent.aggregate([{ $match: { status: "failed", createdAt: { $gte: since } } }, { $group: { _id: "$customerId", count: { $sum: 1 } } }, { $match: { count: { $gte: 3 } } }]);
+  const failed = await PaymentIntent.aggregate([{ $match: { status: "failed", createdAt: { $gte: since } } }, { $group: { _id: "$customerId", count: { $sum: 1 } } }, { $match: { count: { $gt: 3 } } }]);
   for (const row of failed) candidates.push({ customerId: row._id, type: "failed_payment", fingerprint: `failed_payment:${row._id}:${day}`, details: { failedPayments24h: row.count } });
   const returnSince = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
   const returns = await Order.aggregate([{ $match: { returnStatus: { $in: ["requested", "approved"] }, returnRequestedAt: { $gte: returnSince } } }, { $group: { _id: "$customerId", count: { $sum: 1 } } }, { $match: { count: { $gte: 3 } } }]);

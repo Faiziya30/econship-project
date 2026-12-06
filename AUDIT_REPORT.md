@@ -14,11 +14,13 @@ The repository was audited in-place. The core application remains Angular 20, Ex
 | Medium | Risk model UI requires an administrator and actual saved model state. | `server/routes/adminRoute.js`, `client/src/app/features/admin/risk-lab.component.ts` | Added admin-only Risk Lab routes, empty states and real model loading/training/prediction APIs. |
 | Medium | Raw UCI workbook required a custom official-XLS header mapping. | `server/scripts/trainRiskModel.js` | Implemented array-to-named-record conversion and official 30,000-record validation. |
 | Low | Repository could accidentally commit generated model artifacts or raw data. | `.gitignore` | Added ignores for `server/data/raw/`, `server/data/processed/` and `server/data/models/`. |
+| Medium | Risk inference did not apply the 1st/99th-percentile clipping recorded by the training pipeline, and malformed model metadata could produce invalid scores. | `server/lib/riskModel.js` | Inference now uses the training bounds and model loading validates its schema, coefficients, threshold, and preprocessing metadata. |
+| Medium | The failed-payment detector used a threshold of three rather than more than three; the admin audit UI did not expose its existing actor filter. | `server/controllers/admin-controller.js`, admin dashboard | Corrected the threshold to four or more and added actor-ID filtering. Tests cover the boundary for failed payments and returns. |
 
 ## Security and ownership review
 
 - Admin Risk Lab routes use `auth("admin")`.
-- Payment prediction inputs are constrained to the stored 19-feature model schema and numeric server-side coercion.
+- Payment prediction inputs are constrained to the stored feature schema and must be finite JSON numbers; inference applies the saved training-time clipping and normalization.
 - Raw data and model files are outside public/static directories.
 - Training is guarded against concurrent execution in the Express process.
 - The risk model is explicitly separate from the authoritative rule-based TradeTrust checkout engine.

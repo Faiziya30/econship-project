@@ -19,11 +19,10 @@ test('signup, shop, checkout, merchant delivery, and customer order update', asy
 
   await page.goto('/products');
   await page.getByRole('searchbox', { name: 'Search products' }).fill('OnePlus Nord CE 3 Lite');
-  const firstProduct = page.locator('.product-card-premium').first();
-  await expect(firstProduct).toBeVisible();
-  await expect(firstProduct.locator('h3')).toContainText('OnePlus Nord CE 3 Lite');
-  const productName = (await firstProduct.locator('h3').innerText()).trim();
-  await firstProduct.getByRole('button', { name: 'Add to bag' }).click();
+  const productCard = page.locator('.product-card-premium').filter({ hasText: 'OnePlus Nord CE 3 Lite' }).first();
+  await expect(productCard).toBeVisible();
+  const productName = (await productCard.locator('h3').innerText()).trim();
+  await productCard.getByRole('button', { name: 'Add to bag' }).click();
   await expect(page.locator('.products-cart-link')).toContainText('1');
 
   await page.goto('/cart');
@@ -43,6 +42,7 @@ test('signup, shop, checkout, merchant delivery, and customer order update', asy
   await page.getByRole('button', { name: /Check my eligibility/ }).click();
   await expect(page.locator('.eligibility-result')).toContainText('This option is available');
   await page.getByRole('button', { name: 'Review your order' }).click();
+  await page.getByLabel('Test card number').fill('4242424242424242');
   await page.getByRole('button', { name: /Pay and place order/ }).click();
   await expect(page).toHaveURL(/\/order-success\//, { timeout: 30_000 });
 
@@ -92,18 +92,20 @@ test('low-score persona is declined for pay-later with visible reason codes', as
 
   await page.goto('/products');
   await page.getByRole('searchbox', { name: 'Search products' }).fill('OnePlus Nord CE 3 Lite');
-  const firstProduct = page.locator('.product-card-premium').first();
-  await expect(firstProduct).toBeVisible();
-  await firstProduct.getByRole('button', { name: 'Add to bag' }).click();
+  const productCard = page.locator('.product-card-premium').filter({ hasText: 'OnePlus Nord CE 3 Lite' }).first();
+  await expect(productCard).toBeVisible();
+  await productCard.getByRole('button', { name: 'Add to bag' }).click();
 
   await page.goto('/cart');
   await page.getByRole('link', { name: /Continue to checkout/ }).click();
-  await page.getByLabel('Recipient').fill('Ravi Mehta');
-  await page.getByLabel('Phone').fill('9876543210');
-  await page.getByLabel('Address line 1').fill('12 Low Score Lane');
-  await page.getByLabel('City').fill('Bengaluru');
-  await page.getByLabel('State').fill('Karnataka');
-  await page.getByLabel('Pincode').fill('560001');
+  if (await page.getByLabel('Recipient').count()) {
+    await page.getByLabel('Recipient').fill('Ravi Mehta');
+    await page.getByLabel('Phone').fill('9876543210');
+    await page.getByLabel('Address line 1').fill('12 Low Score Lane');
+    await page.getByLabel('City').fill('Bengaluru');
+    await page.getByLabel('State').fill('Karnataka');
+    await page.getByLabel('Pincode').fill('560001');
+  }
   await page.getByRole('button', { name: 'Continue to payment' }).click();
 
   await page.locator('input[value="pay_later"]').check();
