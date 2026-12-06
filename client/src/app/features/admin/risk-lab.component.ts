@@ -15,7 +15,7 @@ import { AdminService } from '../../core/services/admin.service';
       <p *ngIf="error" class="form-error" role="alert">{{ error }}</p>
       <section class="lab-grid">
         <article class="lab-card"><div class="panel-heading"><div><p class="eyebrow">DATASET</p><h2>Dataset overview</h2></div></div>
-          <ng-container *ngIf="dataset"><dl><div><dt>Records</dt><dd>{{ dataset['recordCount'] }}</dd></div><div><dt>Features</dt><dd>{{ dataset['featureCount'] }}</dd></div><div><dt>Duplicates</dt><dd>{{ dataset['duplicateRecordCount'] }}</dd></div></dl><p><b>Source:</b> UCI C55S3H · CC BY 4.0</p><p><b>Excluded:</b> ID, sex, age, education and marital status</p></ng-container>
+          <ng-container *ngIf="dataset"><dl><div><dt>Records</dt><dd>{{ dataset['recordCount'] }}</dd></div><div><dt>Features</dt><dd>{{ dataset['featureCount'] }}</dd></div><div><dt>Duplicates</dt><dd>{{ dataset['duplicateRecordCount'] }}</dd></div></dl><p><b>Source:</b> UCI C55S3H · CC BY 4.0</p><p><b>Excluded:</b> ID, sex, age, education and marital status</p><p><b>Observed target distribution:</b> non-default {{ classCount(0) }} · default {{ classCount(1) }}</p></ng-container>
           <div *ngIf="datasetLoading">Loading dataset…</div><div *ngIf="!datasetLoading && !dataset" class="empty-state"><p>Dataset not available. Place the official XLS at <code>server/data/raw/default_of_credit_card_clients.xls</code>.</p></div>
         </article>
         <article class="lab-card"><div class="panel-heading"><div><p class="eyebrow">TRAINING</p><h2>Logistic regression</h2></div></div>
@@ -30,7 +30,8 @@ import { AdminService } from '../../core/services/admin.service';
         </article>
       </section>
       <section class="lab-card playground"><div class="panel-heading"><div><p class="eyebrow">PREDICTION</p><h2>Prediction playground</h2></div></div>
-        <div class="profiles"><button type="button" (click)="loadSample('low')">Low-risk sample</button><button type="button" (click)="loadSample('medium')">Medium-risk sample</button><button type="button" (click)="loadSample('high')">High-risk sample</button></div>
+        <p>These examples are anonymized financial-feature rows loaded from the local UCI dataset. Labels are not risk categories; the model generates the estimate.</p>
+        <div class="profiles"><button *ngFor="let sample of samples" type="button" (click)="selectSample(sample)">{{ sample.label }}</button><span *ngIf="samplesLoading">Loading real dataset records…</span></div>
         <form (submit)="predict($event)" *ngIf="featureSchema.length"><div class="feature-grid"><label *ngFor="let feature of featureSchema">{{ feature }}<input type="number" [(ngModel)]="values[feature]" [name]="feature" required /></label></div><button class="button button-dark" type="submit" [disabled]="predicting">{{ predicting ? 'Predicting…' : 'Run prediction' }}</button></form>
         <div *ngIf="prediction" class="prediction-result"><b>{{ prediction.riskCategory | titlecase }} estimated risk</b><p>Default probability: {{ probabilityPercent() }}</p><p>Model: {{ prediction.modelVersion }}</p><ul><li *ngFor="let item of contributionList()"><code>{{ item.feature }}</code> · contribution {{ item.contribution >= 0 ? '+' : '' }}{{ item.contribution | number:'1.3-3' }} ({{ item.contribution >= 0 ? 'increases' : 'decreases' }} risk)</li></ul></div>
       </section>
@@ -41,15 +42,16 @@ import { AdminService } from '../../core/services/admin.service';
 export class RiskLabComponent implements OnInit, OnDestroy {
   dataset: Record<string, unknown>|null = null; datasetLoading=true; metrics: Record<string, unknown>|null=null; threshold=0.5;
   modelInfo: {modelVersion:string|null;trainingTimestamp:string|null;featureSchema:string[];threshold:number|null;trainingStatus:string}|null=null;
-  featureSchema:string[]=[]; values:Record<string,number>={}; prediction:any=null; training=false; predicting=false; error=''; private poll?:Subscription;
+  featureSchema:string[]=[]; values:Record<string,number>={}; samples:Array<{id:string;label:string;values:Record<string,number>}>=[]; samplesLoading=true; prediction:any=null; training=false; predicting=false; error=''; private poll?:Subscription;
   constructor(private readonly admin:AdminService) {}
   ngOnInit(){ this.load(); }
   ngOnDestroy(){ this.poll?.unsubscribe(); }
-  load(){ this.admin.riskDataset().subscribe({next:r=>{this.dataset=r.dataset;this.datasetLoading=false},error:e=>{this.error=e?.error?.message||'Dataset overview unavailable';this.datasetLoading=false}}); this.admin.riskModelInfo().subscribe({next:r=>{this.modelInfo=r.modelInfo;this.featureSchema=r.modelInfo.featureSchema||[];if(this.featureSchema.length)this.loadSample('low')}}); this.admin.riskMetrics().subscribe({next:r=>{this.metrics=r.metrics||null;this.threshold=r.threshold||0.5},error:()=>{this.metrics=null}}); }
+  load(){ this.admin.riskDataset().subscribe({next:r=>{this.dataset=r.dataset;this.datasetLoading=false},error:e=>{this.error=e?.error?.message||'Dataset overview unavailable';this.datasetLoading=false}}); this.admin.riskSamples().subscribe({next:r=>{this.samples=r.samples;this.featureSchema=r.featureSchema;this.samplesLoading=false;if(this.samples.length)this.selectSample(this.samples[0])},error:e=>{this.samplesLoading=false;this.error=e?.error?.message||'Real dataset samples could not be loaded'}}); this.admin.riskModelInfo().subscribe({next:r=>{this.modelInfo=r.modelInfo;this.featureSchema=r.modelInfo.featureSchema||this.featureSchema}}); this.admin.riskMetrics().subscribe({next:r=>{this.metrics=r.metrics||null;this.threshold=r.threshold||0.5},error:()=>{this.metrics=null}}); }
   train(){this.training=true;this.error='';this.admin.trainRiskModel().subscribe({next:()=>{this.poll=interval(1500).subscribe(()=>this.admin.riskTrainingStatus().subscribe(r=>{const status=String(r.trainingStatus['status']||'');if(status==='completed'||status==='failed'){this.poll?.unsubscribe();this.training=false;if(status==='failed')this.error='Model training failed';else this.load();}}))},error:e=>{this.training=false;this.error=e?.error?.message||'Could not start training'}})}
   predict(event:SubmitEvent){ event.preventDefault(); this.predicting=true; this.error=''; this.admin.riskPredict(this.values).subscribe({next:r=>{this.prediction=r.prediction;this.predicting=false},error:e=>{this.error=e?.error?.message||'Prediction failed';this.predicting=false}}); }
   probabilityPercent():string { return `${((Number(this.prediction?.probability)||0)*100).toFixed(1)}%`; }
-  loadSample(kind:'low'|'medium'|'high'){ const low={LIMIT_BAL:300000,PAY_0:0,PAY_2:0,PAY_3:0,PAY_4:0,PAY_5:0,PAY_6:0,BILL_AMT1:30000,BILL_AMT2:28000,BILL_AMT3:26000,BILL_AMT4:24000,BILL_AMT5:22000,BILL_AMT6:20000,PAY_AMT1:10000,PAY_AMT2:10000,PAY_AMT3:10000,PAY_AMT4:10000,PAY_AMT5:10000,PAY_AMT6:10000}; const medium={...low,LIMIT_BAL:150000,PAY_0:1,PAY_2:1,BILL_AMT1:100000,PAY_AMT1:3000};const high={...low,LIMIT_BAL:30000,PAY_0:2,PAY_2:2,PAY_3:2,BILL_AMT1:150000,BILL_AMT2:150000,PAY_AMT1:0,PAY_AMT2:0};this.values=kind==='low'?low:kind==='medium'?medium:high;if(!this.featureSchema.length)this.featureSchema=Object.keys(this.values);}
+  selectSample(sample:{id:string;label:string;values:Record<string,number>}):void { this.values={...sample.values};this.prediction=null; }
+  classCount(target:0|1):number { const distribution=this.dataset?.['classDistribution'] as Record<string,number>|undefined;return Number(distribution?.[String(target)]||0); }
   metric(name:string){return Number(this.metrics?.[name]||0)}metricValue(name:string){return Number(this.metrics?.[name]||0)}
   contributionList(){return Array.isArray(this.prediction?.contributions)?this.prediction.contributions:[]}
 }

@@ -28,6 +28,7 @@ const riskLabController = require("../controllers/riskLab-controller");
 
 router.get("/overview", auth("admin"), asyncHandler(adminController.overview));
 router.get("/risk-lab/dataset", auth("admin"), asyncHandler(riskLabController.dataset));
+router.get("/risk-lab/samples", auth("admin"), asyncHandler(riskLabController.samples));
 router.get("/risk-lab/metrics", auth("admin"), asyncHandler(riskLabController.metrics));
 router.get("/risk-lab/model-info", auth("admin"), asyncHandler(riskLabController.modelInfo));
 router.get("/risk-lab/training-status", auth("admin"), asyncHandler(riskLabController.trainingStatus));
