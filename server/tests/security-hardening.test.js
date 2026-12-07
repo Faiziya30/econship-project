@@ -1204,7 +1204,7 @@ describe("backend security and reliability hardening", function () {
   });
 
   it("seeds an idempotent demo marketplace with four approved stores and customer profiles", async () => {
-    const { seedMarketplace } = require("../scripts/seedMarketplace");
+    const { refreshDemoProductImages, seedMarketplace } = require("../scripts/seedMarketplace");
     const seeded = await seedMarketplace();
     const repeated = await seedMarketplace();
 
@@ -1216,6 +1216,15 @@ describe("backend security and reliability hardening", function () {
     expect(await Review.countDocuments({ verifiedPurchase: true })).to.equal(3);
     const seededImages = await Product.find({ status: "active" }).distinct("images.0");
     expect(seededImages).to.have.length(42);
+
+    const [first, second] = await Product.find({ status: "active" }).sort({ slug: 1 }).limit(2);
+    await Product.updateOne({ _id: first._id }, { $set: { images: second.images } });
+    const refreshed = await refreshDemoProductImages();
+    expect(refreshed).to.include({ expected: 42, matched: 42 });
+    expect(await Product.find({ status: "active" }).distinct("images.0")).to.have.length(42);
+    const firstAfterRefresh = await Product.findById(first._id);
+    expect(firstAfterRefresh.title).to.equal(first.title);
+    expect(firstAfterRefresh.price).to.equal(first.price);
   });
 
   it("serves demo controls only in demo mode and switches a seeded persona", async () => {

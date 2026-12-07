@@ -125,6 +125,27 @@ async function ensureUser({ email, name, role }) {
   return user;
 }
 
+async function refreshDemoProductImages() {
+  const slugs = CATALOG.map(([, title]) => slugify(title));
+  const activeMatches = await Product.countDocuments({ slug: { $in: slugs }, status: "active" });
+  if (activeMatches !== CATALOG.length) {
+    throw new Error(`Expected ${CATALOG.length} active demo products; found ${activeMatches}`);
+  }
+
+  const operations = CATALOG.map(([, title], index) => ({
+    updateOne: {
+      filter: { slug: slugify(title), status: "active" },
+      update: {
+        $set: {
+          images: [`https://images.unsplash.com/photo-${PRODUCT_IMAGE_IDS[index]}?auto=format&fit=crop&w=960&q=82`],
+        },
+      },
+    },
+  }));
+  const result = await Product.bulkWrite(operations, { ordered: true });
+  return { expected: CATALOG.length, matched: result.matchedCount, updated: result.modifiedCount };
+}
+
 async function seedMarketplace() {
   if (process.env.NODE_ENV === "production") {
     throw new Error("Demo marketplace accounts cannot be seeded in production");
@@ -254,4 +275,4 @@ async function seedMarketplace() {
   };
 }
 
-module.exports = { seedMarketplace, DEMO_PASSWORD };
+module.exports = { seedMarketplace, refreshDemoProductImages, DEMO_PASSWORD };
