@@ -1214,6 +1214,8 @@ describe("backend security and reliability hardening", function () {
     expect(await Product.countDocuments({ status: "active" })).to.equal(42);
     expect(await Customer.countDocuments()).to.equal(3);
     expect(await Review.countDocuments({ verifiedPurchase: true })).to.equal(3);
+    const seededImages = await Product.find({ status: "active" }).distinct("images.0");
+    expect(seededImages).to.have.length(42);
   });
 
   it("serves demo controls only in demo mode and switches a seeded persona", async () => {

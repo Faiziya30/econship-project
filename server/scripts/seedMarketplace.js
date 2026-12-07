@@ -88,6 +88,27 @@ const CATALOG = [
   ["prod-toy-6", "Hot Wheels Track Builder Set", 1999, "Toys & Baby Products", "HomeNest", "A modular track set that can be rearranged into different layouts for toy-car races.", ["Pieces: modular track", "Age guidance: 6+", "Car: included"]],
 ];
 
+const PRODUCT_IMAGE_IDS = [
+  "1511707171634-5f897ff02aa9", "1598327105666-5b89351aff97", "1512499617640-c74ae3a79d37",
+  "1592899677977-9c10ca588bbd", "1510557880182-3d4d3cba35a5", "1523206489230-c012c64b2b48",
+  "1483985988355-763728e1935b", "1523381210434-271e8be1f52b", "1485968579580-b6d095142e6e",
+  "1490481651871-ab68de25d43d", "1434389677669-e08b4cac3105", "1551232864-3f0890e580d9",
+  "1556911220-e15b29be8c8f", "1556912172-45b7abe8b7e1", "1556911261-6bd341186b2f",
+  "1555041469-a586c61ea9bc", "1556911220-bff31c812dba", "1493663284031-b7e3aefcae8e",
+  "1544947950-fa07a98d237f", "1512820790803-83ca734da794", "1543002588-bfa74002ed7e",
+  "1456513080510-7bf3a84b82f8", "1524995997946-a1c2e315a42f", "1507842217343-583bb7270b66",
+  "1517836357463-d25dfeac3438", "1579952363873-27f3bade9f55", "1531415074968-036ba1b575da",
+  "1571019613454-1cb2f99b2d8b", "1576678927484-cc907957088c", "1546483875-ad9014c88eba",
+  "1608248543803-ba4f8c70ae0b", "1596462502278-27bfdc403348", "1556228720-195a672e8a03",
+  "1601049541289-9b1b7bbbfe19", "1598440947619-2c35fc9aa908", "1620916566398-39f1143ab7be",
+  "1596461404969-9ae70f2830c1", "1560961911-ba7ef651a56c", "1558060370-d644479cb6f7",
+  "1599623560574-39d485900c95", "1587654780291-39c9404d746b", "1566576912321-d58ddd7a6088",
+];
+
+if (PRODUCT_IMAGE_IDS.length !== CATALOG.length || new Set(PRODUCT_IMAGE_IDS).size !== CATALOG.length) {
+  throw new Error("Every seeded marketplace product must have a unique image.");
+}
+
 function slugify(value) {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
@@ -136,18 +157,10 @@ async function seedMarketplace() {
   }
 
   const productsByLegacyId = new Map();
-  for (const [legacyId, title, price, category, storeName, description, specs] of CATALOG) {
+  for (const [index, [legacyId, title, price, category, storeName, description, specs]] of CATALOG.entries()) {
     const slug = slugify(title);
     const merchant = merchantsByName.get(storeName);
-    const imageHash = {
-      Electronics: "photo-1511707171634-5f897ff02aa9",
-      Fashion: "photo-1483985988355-763728e1935b",
-      "Home & Kitchen": "photo-1556911220-e15b29be8c8f",
-      "Books & Stationery": "photo-1544947950-fa07a98d237f",
-      "Sports & Fitness": "photo-1517836357463-d25dfeac3438",
-      "Beauty & Personal Care": "photo-1608248543803-ba4f8c70ae0b",
-      "Toys & Baby Products": "photo-1596461404969-9ae70f2830c1",
-    }[category];
+    const imageUrl = `https://images.unsplash.com/photo-${PRODUCT_IMAGE_IDS[index]}?auto=format&fit=crop&w=960&q=82`;
     const product = await Product.findOneAndUpdate(
       { slug },
       {
@@ -157,7 +170,7 @@ async function seedMarketplace() {
           description,
           category,
           brand: title.split(" ")[0],
-          images: [`https://images.unsplash.com/${imageHash}?auto=format&fit=crop&w=960&q=82`],
+          images: [imageUrl],
           price,
           mrp: Math.ceil((price / 0.86) / 10) * 10,
           stock: 8 + (Number(legacyId.split("-").pop()) % 9),
