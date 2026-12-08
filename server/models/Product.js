@@ -19,6 +19,13 @@ const ProductSchema = new Schema(
     status: { type: String, enum: ["active", "draft", "archived"], default: "draft", index: true },
     rating: { type: Number, min: 0, max: 5, default: 0 },
     reviewCount: { type: Number, min: 0, default: 0 },
+    source: {
+      provider: { type: String, trim: true, default: "" },
+      sourceId: { type: String, trim: true, default: "" },
+      sourceUrl: { type: String, trim: true, default: "" },
+      licence: { type: String, trim: true, default: "" },
+      importedAt: { type: Date },
+    },
   },
   { timestamps: true }
 );

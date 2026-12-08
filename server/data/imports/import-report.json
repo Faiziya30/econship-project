@@ -1,0 +1,26 @@
+{
+  "startedAt": "2026-12-07T07:46:19.198Z",
+  "source": "https://github.com/thanhmaitran/amazon-product-intelligence",
+  "localFile": "amazon.csv",
+  "licence": "MIT",
+  "totalRows": 1465,
+  "imported": 1351,
+  "updatedMetadata": 0,
+  "skipped": 0,
+  "duplicatesRemoved": 114,
+  "invalidPrices": 0,
+  "invalidRatings": 0,
+  "invalidImagesRemoved": 0,
+  "categories": {
+    "Computers & Accessories": 375,
+    "Electronics": 490,
+    "MusicalInstruments": 2,
+    "OfficeProducts": 31,
+    "Home & Kitchen": 448,
+    "HomeImprovement": 2,
+    "Toys & Games": 1,
+    "Car & Motorbike": 1,
+    "Health & PersonalCare": 1
+  },
+  "finishedAt": "2026-12-07T07:46:21.883Z"
+}

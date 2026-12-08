@@ -10,6 +10,7 @@ const AuditLog = require("../models/AuditLog");
 const PaymentIntent = require("../models/PaymentIntent");
 const SuspiciousActivity = require("../models/SuspiciousActivity");
 const AdminSettings = require("../models/AdminSettings");
+const Coupon = require("../models/Coupon");
 const { CREDIT_TIERS } = require("../config/creditTiers");
 
 async function findCustomerForUser(user) {
@@ -329,3 +330,103 @@ module.exports.updateRiskActivity = updateRiskActivity;
 module.exports.listAuditLogs = listAuditLogs;
 module.exports.getSettings = getSettings;
 module.exports.updateSettings = updateSettings;
+
+module.exports.listProducts = async (req, res) => {
+  const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+  const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 25));
+  const filter = {};
+  if (req.query.status) filter.status = req.query.status;
+  if (req.query.category) filter.category = req.query.category;
+  if (req.query.q) filter.$text = { $search: String(req.query.q).trim().slice(0, 100) };
+  const [products, total] = await Promise.all([
+    Product.find(filter).populate("merchantId", "storeName status").sort({ updatedAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+    Product.countDocuments(filter),
+  ]);
+  res.json({ success: true, products, pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
+};
+
+module.exports.updateProduct = async (req, res) => {
+  const allowed = ["title", "description", "category", "brand", "images", "price", "mrp", "stock", "sku", "tags", "status", "rating", "reviewCount"];
+  const update = {};
+  for (const key of allowed) if (req.body[key] !== undefined) update[key] = req.body[key];
+  if (update.price !== undefined && (!Number.isFinite(Number(update.price)) || Number(update.price) < 0)) return res.status(400).json({ success: false, message: "Invalid price" });
+  if (update.mrp !== undefined && (!Number.isFinite(Number(update.mrp)) || Number(update.mrp) < 0)) return res.status(400).json({ success: false, message: "Invalid MRP" });
+  if (update.stock !== undefined && (!Number.isInteger(Number(update.stock)) || Number(update.stock) < 0)) return res.status(400).json({ success: false, message: "Invalid stock" });
+  const product = await Product.findByIdAndUpdate(req.params.productId, { $set: update }, { new: true, runValidators: true });
+  if (!product) return res.status(404).json({ success: false, message: "Product not found" });
+  await writeAudit(req, "product.update", "product", product._id, { fields: Object.keys(update) });
+  res.json({ success: true, product });
+};
+
+module.exports.deleteProduct = async (req, res) => {
+  const product = await Product.findByIdAndUpdate(req.params.productId, { $set: { status: "archived" } }, { new: true });
+  if (!product) return res.status(404).json({ success: false, message: "Product not found" });
+  await writeAudit(req, "product.archive", "product", product._id, {});
+  res.json({ success: true, product });
+};
+
+module.exports.listCoupons = async (_req, res) => {
+  res.json({ success: true, coupons: await Coupon.find().sort({ createdAt: -1 }).lean() });
+};
+
+module.exports.upsertCoupon = async (req, res) => {
+  const payload = {
+    code: String(req.body.code || "").trim().toUpperCase(),
+    type: req.body.type,
+    value: Number(req.body.value),
+    minOrder: Number(req.body.minOrder || 0),
+    expiresAt: req.body.expiresAt ? new Date(req.body.expiresAt) : undefined,
+    usageLimit: req.body.usageLimit ? Number(req.body.usageLimit) : undefined,
+    perUser: Number(req.body.perUser || 1),
+    active: req.body.active !== false,
+  };
+  if (!payload.code || !["percent", "fixed"].includes(payload.type) || !Number.isFinite(payload.value)) return res.status(400).json({ success: false, message: "Invalid coupon" });
+  if (payload.type === "percent" && payload.value > 100) return res.status(400).json({ success: false, message: "Percentage coupon cannot exceed 100" });
+  const coupon = req.params.couponId
+    ? await Coupon.findByIdAndUpdate(req.params.couponId, { $set: payload }, { new: true, runValidators: true })
+    : await Coupon.create(payload);
+  if (!coupon) return res.status(404).json({ success: false, message: "Coupon not found" });
+  await writeAudit(req, req.params.couponId ? "coupon.update" : "coupon.create", "coupon", coupon._id, { code: coupon.code });
+  res.json({ success: true, coupon });
+};
+
+module.exports.listReturns = async (req, res) => {
+  const filter = { returnStatus: { $ne: "none" } };
+  if (req.query.status) filter.returnStatus = req.query.status;
+  const orders = await Order.find(filter).populate("customerId", "name email").populate("merchantId", "storeName").sort({ returnRequestedAt: -1, createdAt: -1 }).lean();
+  res.json({ success: true, returns: orders });
+};
+
+module.exports.processReturn = async (req, res) => {
+  const order = await Order.findById(req.params.orderId);
+  if (!order) return res.status(404).json({ success: false, message: "Order not found" });
+  const action = String(req.body.action || "");
+  if (!["approve", "reject", "refund"].includes(action)) return res.status(400).json({ success: false, message: "Invalid return action" });
+  if (action === "approve") {
+    order.returnStatus = "approved";
+    order.refundStatus = "pending";
+  } else if (action === "reject") {
+    order.returnStatus = "rejected";
+    order.refundStatus = "rejected";
+  } else {
+    if (order.returnStatus !== "approved") return res.status(409).json({ success: false, message: "Return must be approved before refund" });
+    order.refundStatus = "refunded";
+    order.status = "returned";
+  }
+  order.statusHistory.push({ status: order.status, at: new Date(), by: req.user.userId, note: `Admin ${action} return` });
+  await order.save();
+  await writeAudit(req, `return.${action}`, "order", order._id, { refundStatus: order.refundStatus, returnStatus: order.returnStatus });
+  res.json({ success: true, order });
+};
+
+module.exports.transactions = async (req, res) => {
+  const filter = {};
+  if (req.query.status) filter.status = req.query.status;
+  if (req.query.from || req.query.to) {
+    filter.createdAt = {};
+    if (req.query.from) filter.createdAt.$gte = new Date(req.query.from);
+    if (req.query.to) filter.createdAt.$lte = new Date(req.query.to);
+  }
+  const intents = await PaymentIntent.find(filter).populate("customerId", "name email").sort({ createdAt: -1 }).limit(500).lean();
+  res.json({ success: true, transactions: intents });
+};

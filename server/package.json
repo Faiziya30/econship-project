@@ -9,7 +9,7 @@
     "create-admin": "node scripts/createAdmin.js",
     "seed": "node scripts/seed.js",
     "migrate:order-references": "node scripts/migrateOrderReferences.js",
-    "train:risk-model": "node scripts/trainRiskModel.js",
+    "import:products": "node scripts/importProducts.js",
     "test:coverage": "c8 --reporter=text --reporter=lcov mocha \"tests/**/*.test.js\" --exit"
   },
   "keywords": [],

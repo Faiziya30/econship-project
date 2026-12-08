@@ -24,16 +24,7 @@ router.post(
   })
 );
 
-const riskLabController = require("../controllers/riskLab-controller");
-
 router.get("/overview", auth("admin"), asyncHandler(adminController.overview));
-router.get("/risk-lab/dataset", auth("admin"), asyncHandler(riskLabController.dataset));
-router.get("/risk-lab/samples", auth("admin"), asyncHandler(riskLabController.samples));
-router.get("/risk-lab/metrics", auth("admin"), asyncHandler(riskLabController.metrics));
-router.get("/risk-lab/model-info", auth("admin"), asyncHandler(riskLabController.modelInfo));
-router.get("/risk-lab/training-status", auth("admin"), asyncHandler(riskLabController.trainingStatus));
-router.post("/risk-lab/train", auth("admin"), asyncHandler(riskLabController.train));
-router.post("/risk-lab/predict", auth("admin"), asyncHandler(riskLabController.predict));
 router.get("/users", auth("admin"), asyncHandler(adminController.listUsers));
 router.patch("/users/:userId/status", auth("admin"), validate({
   params: Joi.object({ userId: Joi.string().hex().length(24).required() }),
@@ -42,6 +33,15 @@ router.patch("/users/:userId/status", auth("admin"), validate({
 router.get("/users/:userId", auth("admin"), asyncHandler(adminController.getUserDetail));
 router.get("/merchants", auth("admin"), asyncHandler(adminController.listMerchants));
 router.get("/orders", auth("admin"), asyncHandler(adminController.listOrders));
+router.get("/products", auth("admin"), asyncHandler(adminController.listProducts));
+router.patch("/products/:productId", auth("admin"), asyncHandler(adminController.updateProduct));
+router.delete("/products/:productId", auth("admin"), asyncHandler(adminController.deleteProduct));
+router.get("/coupons", auth("admin"), asyncHandler(adminController.listCoupons));
+router.post("/coupons", auth("admin"), asyncHandler(adminController.upsertCoupon));
+router.patch("/coupons/:couponId", auth("admin"), asyncHandler(adminController.upsertCoupon));
+router.get("/returns", auth("admin"), asyncHandler(adminController.listReturns));
+router.patch("/returns/:orderId", auth("admin"), asyncHandler(adminController.processReturn));
+router.get("/transactions", auth("admin"), asyncHandler(adminController.transactions));
 router.patch("/orders/:orderId/cancel", auth("admin"), validate({
   params: Joi.object({ orderId: Joi.string().hex().length(24).required() }),
   body: Joi.object({ note: Joi.string().min(3).max(1000).required() }),

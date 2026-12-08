@@ -98,14 +98,14 @@ test('low-score persona is declined for pay-later with visible reason codes', as
 
   await page.goto('/cart');
   await page.getByRole('link', { name: /Continue to checkout/ }).click();
-  if (await page.getByLabel('Recipient').count()) {
-    await page.getByLabel('Recipient').fill('Ravi Mehta');
-    await page.getByLabel('Phone').fill('9876543210');
-    await page.getByLabel('Address line 1').fill('12 Low Score Lane');
-    await page.getByLabel('City').fill('Bengaluru');
-    await page.getByLabel('State').fill('Karnataka');
-    await page.getByLabel('Pincode').fill('560001');
-  }
+  await page.getByRole('button', { name: 'Add address' }).click();
+  await expect(page.getByLabel('Recipient')).toBeVisible();
+  await page.getByLabel('Recipient').fill('Ravi Mehta');
+  await page.getByLabel('Phone').fill('9876543210');
+  await page.getByLabel('Address line 1').fill('12 Low Score Lane');
+  await page.getByLabel('City').fill('Bengaluru');
+  await page.getByLabel('State').fill('Karnataka');
+  await page.getByLabel('Pincode').fill('560001');
   await page.getByRole('button', { name: 'Continue to payment' }).click();
 
   await page.locator('input[value="pay_later"]').check();

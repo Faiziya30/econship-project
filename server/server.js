@@ -190,7 +190,7 @@ io.on("connection", (socket) => {
   socket.on("chat:message", async (payload = {}) => {
     const prompt = payload.prompt || "";
     const requestedCustomerId =
-      socket.user.role === "customer" ? socket.user.customerId : payload.customerId;
+      socket.user.role === "customer" ? socket.user.customerId : null;
     if (!requestedCustomerId) {
       socket.emit("chat:error", {
         message: "Please choose a customer profile before asking about credit history.",

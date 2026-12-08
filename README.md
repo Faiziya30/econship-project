@@ -116,23 +116,21 @@ npm run e2e --prefix client
 
 The server suite uses Mocha, Supertest and mongodb-memory-server. The browser suite should only run against isolated seeded demo data.
 
-## Credit Risk Research Lab
+## Product catalogue import
 
-Administrators can open `/workspace/admin/risk-lab` to inspect dataset metadata, train the logistic baseline, view real evaluation metrics and run sample predictions.
-
-Place the official UCI XLS at `server/data/raw/default_of_credit_card_clients.xls`, then run:
+The MongoDB catalogue is initialized from the MIT-licensed Amazon Product Intelligence dataset.
 
 ```powershell
 cd server
-npm run train:risk-model
+npm run import:products
 ```
 
-The 19-feature model excludes ID and demographic fields. It is an academic demonstration only and is not connected to TradeTrust checkout decisions. Raw data and model artifacts are Git-ignored. See `DATASET.md`, `MODEL_CARD.md` and `AUDIT_REPORT.md`.
+The import is a deduplicated, validated bulk upsert and does not overwrite manually managed product fields on later runs. See `DATASET.md` for source attribution and report format.
 
 ## Known limitations and next steps
 
 - Payments are simulated; no real Razorpay/Stripe settlement or signature verification is included.
-- Email delivery, CSV product import and multer image upload are not implemented.
+- Email delivery and live bank or card settlement are not implemented.
 - Dark mode is not a demo requirement and was not implemented.
 - PDF invoices are generated server-side for owner-only orders.
 - Demo refunds and restock/credit restoration are account-record updates, not real financial transfers.

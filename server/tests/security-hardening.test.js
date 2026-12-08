@@ -1235,15 +1235,17 @@ describe("backend security and reliability hardening", function () {
 
     const { seedMarketplace } = require("../scripts/seedMarketplace");
     await seedMarketplace();
+    const account = await createAdmin();
     const switched = await request(app)
       .post("/api/demo/switch-persona")
+      .set("Authorization", authorization(account.token))
       .send({ persona: "medium" });
     expect(switched.status).to.equal(200);
     expect(switched.body.data.user.role).to.equal("customer");
     expect(switched.body.data.token).to.be.a("string");
 
     process.env.DEMO_MODE = "false";
-    const disabled = await request(app).post("/api/demo/reset").send({});
+    const disabled = await request(app).post("/api/demo/reset").set("Authorization", authorization(account.token)).send({});
     expect(disabled.status).to.equal(404);
   });
 
@@ -1429,12 +1431,12 @@ describe("backend security and reliability hardening", function () {
       expect(response.body.overview.charts.labels).to.have.length(7);
     });
 
-    it("keeps the Risk Lab endpoints administrator-only", async () => {
-      expect((await request(app).get("/api/admin/risk-lab/model-info")).status).to.equal(401);
+    it("keeps admin overview endpoints administrator-only", async () => {
+      expect((await request(app).get("/api/admin/overview")).status).to.equal(401);
       const customer = await createCustomer();
-      expect((await request(app).get("/api/admin/risk-lab/model-info").set("Authorization", authorization(customer.token))).status).to.equal(403);
+      expect((await request(app).get("/api/admin/overview").set("Authorization", authorization(customer.token))).status).to.equal(403);
       const account = await createAdmin();
-      expect((await request(app).get("/api/admin/risk-lab/model-info").set("Authorization", authorization(account.token))).status).to.equal(200);
+      expect((await request(app).get("/api/admin/overview").set("Authorization", authorization(account.token))).status).to.equal(200);
     });
 
     it("searches users, returns full detail, suspends and reactivates accounts", async () => {

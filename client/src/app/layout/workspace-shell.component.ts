@@ -122,7 +122,7 @@ export class WorkspaceShellComponent {
             { label: 'Products', route: '/workspace/merchant/products', icon: 'package' }
           ]
         : role === 'admin'
-          ? [{ label: 'Administration', route: '/workspace/admin', icon: 'shield' }, { label: 'Risk research lab', route: '/workspace/admin/risk-lab', icon: 'gauge' }]
+          ? [{ label: 'Administration', route: '/workspace/admin', icon: 'shield' }]
           : [
               { label: 'Overview', route: '/workspace/dashboard', icon: 'chart' },
               { label: 'Credit profile', route: '/workspace/profile', icon: 'gauge' },

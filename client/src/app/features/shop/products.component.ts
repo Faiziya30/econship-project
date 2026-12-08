@@ -57,7 +57,7 @@ const PAGE_SIZE = 12;
           </div>
           <div class="catalog-controls">
             <div class="category-filters" aria-label="Filter products by category">
-              <button *ngFor="let category of categories" type="button" [class.selected]="selectedCategory === category" [attr.aria-pressed]="selectedCategory === category" (click)="selectCategory(category)">{{ category }}</button>
+              <button *ngFor="let category of categories" type="button" [class.selected]="selectedCategory === category" [attr.aria-pressed]="selectedCategory === category" (click)="selectCategory(category)">{{ formatCategory(category) }}</button>
             </div>
             <div class="catalog-control-row">
               <label class="catalog-select-label">Sort
@@ -90,8 +90,8 @@ const PAGE_SIZE = 12;
             <article class="product-card product-card-premium" *ngFor="let product of pagedProducts; trackBy: trackProduct" [attr.data-product-id]="product.id">
               <div class="product-visual product-visual-premium" [attr.data-category]="categorySlug(product.category)">
                 <span class="product-image-skeleton" [class.image-ready]="imageLoaded.has(product.id)" [class.image-failed]="imageFailed.has(product.id)"></span>
-                <img [src]="product.imageUrl" [alt]="product.name" loading="lazy" decoding="async" (load)="markImageLoaded(product.id)" (error)="markImageFailed(product.id)" [class.image-hidden]="imageFailed.has(product.id)" [class.image-loaded]="imageLoaded.has(product.id)" />
-                <span class="product-number">{{ product.category }}</span>
+                <img [src]="product.imageUrl" [alt]="product.name" loading="lazy" decoding="async" (load)="markImageLoaded(product.id)" (error)="onImageError($event, product.category); markImageFailed(product.id)" [class.image-hidden]="imageFailed.has(product.id)" [class.image-loaded]="imageLoaded.has(product.id)" />
+                <span class="product-number">{{ formatCategory(product.category) }}</span>
                 <span class="product-badge product-badge-premium">{{ product.badge }}</span>
                 <span class="discount-badge">−{{ discountPercent(product) }}%</span>
                 <button class="wishlist-button" type="button" [class.wishlisted]="isWishlisted(product.id)" (click)="toggleWishlist(product, $event)" [attr.aria-label]="isWishlisted(product.id) ? 'Remove ' + product.name + ' from wishlist' : 'Add ' + product.name + ' to wishlist'" [attr.aria-pressed]="isWishlisted(product.id)">
@@ -127,7 +127,10 @@ const PAGE_SIZE = 12;
 
         <nav *ngIf="pageCount > 1" class="catalog-pagination" aria-label="Product pages">
           <button type="button" (click)="setPage(currentPage - 1)" [disabled]="currentPage === 1" aria-label="Previous page"><svg class="icon" aria-hidden="true"><use href="#icon-chevron-left" /></svg></button>
-          <button *ngFor="let page of pages" type="button" [class.current]="page === currentPage" [attr.aria-current]="page === currentPage ? 'page' : null" (click)="setPage(page)">{{ page }}</button>
+          <ng-container *ngFor="let page of paginationItems">
+            <span *ngIf="page === null" class="pagination-ellipsis" aria-hidden="true">…</span>
+            <button *ngIf="page !== null" type="button" [class.current]="page === currentPage" [attr.aria-current]="page === currentPage ? 'page' : null" [attr.aria-label]="'Page ' + page" (click)="setPage(page)">{{ page }}</button>
+          </ng-container>
           <button type="button" (click)="setPage(currentPage + 1)" [disabled]="currentPage === pageCount" aria-label="Next page"><svg class="icon" aria-hidden="true"><use href="#icon-chevron-right" /></svg></button>
           <span>Page {{ currentPage }} of {{ pageCount }}</span>
         </nav>
@@ -138,7 +141,7 @@ const PAGE_SIZE = 12;
       <div *ngIf="quickViewProduct as product" class="shop-modal-backdrop" (click)="closeQuickView()">
         <section class="quick-view-modal" role="dialog" aria-modal="true" [attr.aria-label]="'Quick view: ' + product.name" (click)="$event.stopPropagation()">
           <button class="shop-modal-close" type="button" (click)="closeQuickView()" aria-label="Close quick view"><svg class="icon" aria-hidden="true"><use href="#icon-x" /></svg></button>
-          <div class="quick-view-image"><img [src]="product.imageUrl" [alt]="product.name" (load)="markImageLoaded(product.id)" (error)="markImageFailed(product.id)" [class.image-hidden]="imageFailed.has(product.id)" [class.image-loaded]="imageLoaded.has(product.id)" /><span>{{ product.category }}</span></div>
+          <div class="quick-view-image"><img [src]="product.imageUrl" [alt]="product.name" (load)="markImageLoaded(product.id)" (error)="onImageError($event, product.category); markImageFailed(product.id)" [class.image-hidden]="imageFailed.has(product.id)" [class.image-loaded]="imageLoaded.has(product.id)" /><span>{{ formatCategory(product.category) }}</span></div>
           <div class="quick-view-copy"><p class="eyebrow">{{ product.category }} · {{ product.badge }}</p><h2>{{ product.name }}</h2>
             <div class="product-rating"><span class="rating-stars" aria-hidden="true"><svg *ngFor="let star of stars" class="icon" [class.star-muted]="star > product.rating"><use href="#icon-star" /></svg></span><b>{{ product.rating | number:'1.1-1' }}</b><span>({{ product.reviewCount }} illustrative reviews)</span></div>
             <p class="quick-view-description">{{ product.description }}</p>
@@ -263,8 +266,20 @@ export class ProductsComponent implements OnInit, OnDestroy {
     return Math.max(1, Math.ceil(this.resultCount / PAGE_SIZE));
   }
 
-  get pages(): number[] {
-    return Array.from({ length: this.pageCount }, (_, index) => index + 1);
+  get paginationItems(): Array<number | null> {
+    const visiblePages = new Set<number>([1, this.pageCount]);
+    for (let page = this.currentPage - 1; page <= this.currentPage + 1; page += 1) {
+      if (page > 1 && page < this.pageCount) visiblePages.add(page);
+    }
+
+    const items: Array<number | null> = [];
+    let previousPage: number | undefined;
+    for (const page of [...visiblePages].sort((a, b) => a - b)) {
+      if (previousPage !== undefined && page - previousPage > 1) items.push(null);
+      items.push(page);
+      previousPage = page;
+    }
+    return items;
   }
 
   get hasActiveFilters(): boolean {
@@ -400,9 +415,44 @@ export class ProductsComponent implements OnInit, OnDestroy {
     if (this.trustScore === null) {
       return this.auth.customerId() ? 'Score guide unavailable' : 'Sign in to personalize';
     }
+    if (product.minimumScore <= 0) return 'BNPL options checked at checkout';
     return this.meetsScoreGuide(product)
-      ? `Your score meets ${product.minimumScore}+ guide`
-      : `Score ${product.minimumScore}+ guide`;
+      ? `Eligible for ${product.minimumScore}+ BNPL guide`
+      : `BNPL guide starts at ${product.minimumScore}`;
+  }
+
+  formatCategory(category: string): string {
+    if (!category || category === 'All') return category;
+    const withSpaces = category
+      .replace(/([a-z])([A-Z])/g, '$1 $2')
+      .replace(/[|>]/g, ' / ')
+      .replace(/&/g, ' & ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return withSpaces.replace(/\b\w/g, (letter) => letter.toUpperCase());
+  }
+
+  fallbackImage(category: string): string {
+    const slug = this.categorySlug(category);
+    const photos: Record<string, string> = {
+      electronics: 'photo-1498049794561-7780e7231661',
+      fashion: 'photo-1445205170230-053b83016050',
+      home: 'photo-1556911220-bff31c812dba',
+      kitchen: 'photo-1556911220-bff31c812dba',
+      books: 'photo-1495446815901-a7297e633e8d',
+      beauty: 'photo-1596462502278-27bfdc403348',
+      sports: 'photo-1517836357463-d25dfeac3438',
+      toys: 'photo-1558060370-d6845f7c0b27',
+    };
+    const matched = Object.entries(photos).find(([key]) => slug.includes(key));
+    const photo = matched?.[1] ?? 'photo-1472851294608-062f824d29cc';
+    return `https://images.unsplash.com/${photo}?auto=format&fit=crop&w=960&q=82`;
+  }
+
+  onImageError(event: Event, category: string): void {
+    const image = event.target as HTMLImageElement;
+    const fallback = this.fallbackImage(category);
+    if (image.src !== fallback) image.src = fallback;
   }
 
   markImageLoaded(productId: string): void {

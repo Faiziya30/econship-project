@@ -1,53 +1,31 @@
-# UCI Default of Credit Card Clients Dataset
+# Product Dataset
 
-## Attribution
+TradeTrust imports the public **Amazon Product Intelligence** catalogue.
 
-This project uses the UCI **Default of Credit Card Clients** dataset:
+- Source: https://github.com/thanhmaitran/amazon-product-intelligence
+- Catalogue file: `data/raw/amazon.csv`
+- Records in the source: 1,465 rows; 1,351 unique products after deduplicating `product_id`
+- Licence: MIT
+- Values: Amazon India products, prices in Indian rupees, categories, ratings and images
 
-- Source: https://archive.ics.uci.edu/dataset/350/default%2Bof%2Bcredit%2Bcard%2Bclients
-- DOI: 10.24432/C55S3H
-- Records: 30,000
-- Target: `default payment next month`
-- Licence: CC BY 4.0
+## Import
 
-The original dataset contains repayment history and financial records from Taiwan. It is not an Indian credit dataset and must never be presented as a live lending model for TradeTrust customers.
-
-## Local dataset location
-
-Place the official workbook at:
-
-```text
-server/data/raw/default_of_credit_card_clients.xls
-```
-
-The attached workbook was extracted to this location for local research. Raw and generated model directories are ignored by Git.
-
-## Download instructions
-
-1. Open the UCI dataset page.
-2. Download the official XLS/Excel data archive.
-3. Extract `default of credit card clients.xls`.
-4. Copy it to `server/data/raw/default_of_credit_card_clients.xls`.
-5. Run:
+Place or download `amazon.csv`, then run:
 
 ```powershell
 cd server
-npm run train:risk-model
+npm run import:products
+# Optional explicit source file:
+node scripts/importProducts.js C:\path\to\amazon.csv
 ```
 
-If the file is missing, the training script exits with `DATASET_MISSING` and a clear instruction.
+The script reads the CSV, validates prices and ratings, normalizes pipe-separated categories, removes duplicate product IDs, checks image URL syntax, creates an approved catalogue merchant if needed, and bulk-upserts products.
 
-## Preprocessing
+## INR and source attribution
 
-- Official XLS sheet headers are mapped from the workbook's array rows.
-- Records with malformed numeric features or invalid target values are excluded.
-- Duplicate records are identified from complete row identity and reported.
-- `ID`, `SEX`, `AGE`, `EDUCATION` and `MARRIAGE` are excluded from prediction.
-- 19 financial features remain: credit limit, six repayment-status features, six bill amounts and six previous-payment amounts.
-- Numeric values are 1st/99th-percentile clipped and standardised using training-split mean and standard deviation.
-- A reproducible stratified 70/15/15 train/validation/test split uses seed 2026.
-- The original workbook is never modified.
+- Imported selling and list prices are parsed as INR.
+- The source does not add a new currency to the database; TradeTrust stores all catalogue prices as INR.
+- Product records retain `source.provider`, `source.sourceId`, `source.sourceUrl`, `source.licence`, and `source.importedAt`.
+- Re-import is additive and does not overwrite `$setOnInsert` fields. Admin or merchant edits remain authoritative.
 
-## Limitations
-
-This dataset is historical and demographic/social-context data is excluded from the predictive feature set. Fairness and geographic limitations must be kept separate from model claims. The model is suitable for a technical research lab only, not real credit approval.
+The generated report is written to `server/data/imports/import-report.json`.
